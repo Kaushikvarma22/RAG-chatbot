@@ -105,10 +105,11 @@ def stream_answer(question, document_ids, previous=None):
         # A long answer may mention one missing detail; only a short one means "nothing".
         nothing = NOT_FOUND.rstrip(".").lower() in reply.lower() and len(reply) < 150
         if reply.strip() and not nothing:
-            cited = {int(number) for number in re.findall(r"\[(\d+)\]", reply)}
+            # The Groq model writes its own style of source mark: 【2†L1-L4】
+            cited = {int(number) for number in re.findall(r"\[(\d+)\]|【(\d+)†", reply) for number in number if number}
             used = [c for number, c in enumerate(chunks, start=1) if number in cited] or chunks
             sources = [{"name": c["name"], "page": c["page"], "text": c["text"]} for c in used]
-            answer = OWN_NOTE.sub("", CITATIONS.sub("", reply).strip())
+            answer = OWN_NOTE.sub("", CITATIONS.sub("", re.sub(r"【[^】]*】", "", reply)).strip())
             # Drop a "Sources:" label left with nothing after it.
             answer = re.sub(r"\n\W*(sources?|citations?|cited)\W*$", "", answer.strip(), flags=re.I).strip()
 
