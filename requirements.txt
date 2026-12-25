@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+python-multipart
+python-dotenv
+chromadb
+fastembed
+rapidocr
+pypdfium2
+pillow
+pypdf
+python-docx
+httpx
+pytest

@@ -1,0 +1,468 @@
+// Runs in the browser. It talks to the backend and updates the page.
+const $ = (id) => document.getElementById(id);
+const messages = $("messages");
+const question = $("question");
+const send = $("send");
+
+let documents = [];
+let current = localStorage.getItem("chat") || "all";  // the open chat
+const excluded = new Set();  // documents switched off in the "All documents" chat
+let stopper = null;          // set while an answer is being written
+
+// textContent (not innerHTML) keeps text from files from running as code.
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className || "";
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function request(url, options) {
+  const response = await fetch(url, options).catch((error) => {
+    if (error.name === "AbortError") throw error;
+    throw new Error("Cannot reach the app. Is run.bat still running?");
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(typeof data?.detail === "string" ? data.detail : "Something went wrong.");
+  }
+  return response;
+}
+const api = async (url, options) => (await request(url, options)).json();
+
+function scrollDown() {
+  messages.scrollTop = messages.scrollHeight;
+}
+
+// ---------- Sidebar ----------
+
+async function loadDocuments() {
+  documents = await api("/documents");
+  if (current !== "all" && !documents.some((d) => d.id === current)) current = "all";
+  drawSidebar();
+}
+
+// An icon and a colour for each kind of file.
+function fileStyle(name) {
+  if (/\.(png|jpe?g|webp|bmp)$/i.test(name)) return ["🖼️", "pink"];
+  if (/\.pdf$/i.test(name)) return ["📕", "red"];
+  if (/\.docx$/i.test(name)) return ["📘", "blue"];
+  return ["📝", "green"];
+}
+
+function drawSidebar() {
+  const chats = [{ id: "all", name: "All documents", icon: "🗂️", color: "amber" }];
+  for (const doc of documents) {
+    const [icon, color] = fileStyle(doc.name);
+    chats.push({ ...doc, icon, color });
+  }
+
+  $("chats").replaceChildren(...chats.map((chat) => {
+    const item = element("li", chat.id === current ? "active" : "");
+    item.title = chat.name;
+    item.append(element("span", "tile " + chat.color, chat.icon), element("span", "name", chat.name));
+    item.onclick = () => openChat(chat.id);
+    if (chat.id !== "all") {
+      const remove = element("button", "remove", "🗑");
+      remove.title = "Delete document and its chat";
+      remove.onclick = async (event) => {
+        event.stopPropagation();  // do not also open the chat
+        if (stopper || !confirm("Delete " + chat.name + " and its chat?")) return;
+        try {
+          await api("/documents/" + chat.id, { method: "DELETE" });
+          await loadDocuments();
+          await openChat(current);
+        } catch (error) {
+          $("status").textContent = error.message;
+        }
+      };
+      item.append(remove);
+    }
+    return item;
+  }));
+}
+
+// ---------- Chat area ----------
+
+async function openChat(id) {
+  if (stopper) {
+    $("status").textContent = "Wait for the answer, or press ■ to stop it.";
+    return;
+  }
+  current = id;
+  localStorage.setItem("chat", id);
+  $("status").textContent = "";
+  $("sidebar").classList.remove("open");
+  drawSidebar();
+  drawHeader();
+
+  const history = await api("/chats/" + id + "/messages");
+  if (id !== current) return;  // another chat was opened meanwhile
+  messages.replaceChildren();
+  if (!history.length) return showWelcome();
+  for (const message of history) {
+    if (message.role === "user") addUser(message.text);
+    else finishBot(addBot(), message.text, message.sources);
+  }
+  scrollDown();
+}
+
+function drawHeader() {
+  const doc = documents.find((d) => d.id === current);
+  $("title").textContent = doc ? doc.name : "All documents";
+  const on = documents.length - documents.filter((d) => excluded.has(d.id)).length;
+  $("subtitle").textContent = doc
+    ? "This chat searches only this document"
+    : "Searching " + on + " of " + documents.length + " documents";
+
+  // In the shared chat, each document can be switched on or off.
+  $("chips").replaceChildren(...(doc ? [] : documents.map((d) => {
+    const chip = element("button", "chip" + (excluded.has(d.id) ? "" : " on"), d.name);
+    chip.onclick = () => {
+      excluded.has(d.id) ? excluded.delete(d.id) : excluded.add(d.id);
+      drawHeader();
+    };
+    return chip;
+  })));
+}
+
+function showWelcome() {
+  const box = element("div", "welcome");
+  const suggestions = element("div", "suggestions");
+  const card = (icon, color, text, action) => {
+    const button = element("button");
+    button.append(element("span", "tile " + color, icon), element("span", "", text));
+    button.onclick = action;
+    suggestions.append(button);
+  };
+  if (documents.length) {
+    card("✨", "violet", "Summarise this document", () => ask("Summarise this document"));
+    card("🎯", "pink", "What are the key points?", () => ask("What are the key points?"));
+    card("🪜", "green", "List the important steps", () => ask("List the important steps"));
+  } else {
+    card("🖼️", "pink", "Add an image", () => $("image-input").click());
+    card("📄", "blue", "Add a document", () => $("doc-input").click());
+  }
+  box.append(
+    element("div", "avatar", "✦"),
+    element("h1", "", documents.length ? "What would you like to know?" : "Upload a document to begin"),
+    element("p", "", documents.length ? "Pick a suggestion or type your own question." : "Each document gets its own chat."),
+    suggestions,
+  );
+  messages.replaceChildren(box);
+}
+
+function addUser(text) {
+  const row = element("div", "row user");
+  const body = element("div", "body");
+  body.append(element("div", "text", text));
+  row.append(body);
+  messages.append(row);
+}
+
+function addBot() {
+  const row = element("div", "row bot");
+  const body = element("div", "body");
+  const text = element("div", "text");
+  const dots = element("span", "dots");
+  dots.append(element("span"), element("span"), element("span"));
+  text.append(dots);
+  body.append(text);
+  row.append(element("div", "avatar", "✦"), body);
+  messages.append(row);
+  return { row, body, text };
+}
+
+// Shows **bold** words as bold, without using innerHTML.
+function setText(node, text) {
+  node.replaceChildren(...text.split("**").map((part, i) =>
+    i % 2 ? element("strong", "", part) : document.createTextNode(part)));
+}
+
+function finishBot(bot, answer, sources, cached) {
+  setText(bot.text, answer);
+  const tools = element("div", "tools");
+  const excerpt = element("div", "excerpt");
+  excerpt.hidden = true;
+
+  const seen = new Set();
+  for (const source of sources) {
+    const label = "📄 " + (current === "all" ? source.name + " · " : "") + "page " + source.page;
+    const key = label + source.text;
+    if (seen.has(label)) continue;
+    seen.add(label);
+    const pill = element("button", "pill", label);
+    pill.title = "Show the passage";
+    pill.onclick = () => {
+      excerpt.hidden = !excerpt.hidden && excerpt.dataset.key === key;
+      excerpt.dataset.key = key;
+      highlight(excerpt, source.text, answer);
+    };
+    tools.append(pill);
+  }
+  const copy = element("button", "pill", "Copy");
+  copy.onclick = () => navigator.clipboard.writeText(answer).then(() => (copy.textContent = "Copied ✓"));
+  tools.append(copy);
+  if (cached) tools.append(element("span", "note", "⚡ saved answer"));
+  bot.body.append(tools, excerpt);
+}
+
+// ---------- Highlighting ----------
+
+const COMMON = new Set("the and for are was were with that this from his her its has have had you your not but which".split(" "));
+const keyWords = (text) => new Set(
+  (text.toLowerCase().match(/[a-z0-9]+(\.[0-9]+)?/g) || []).filter((w) => w.length > 2 && !COMMON.has(w)));
+
+// Marks the sentences of a passage that share the most words with the answer.
+function highlight(node, passage, answer) {
+  const wanted = keyWords(answer);
+  const sentences = passage.split(/(?<=[.!?])\s+|(?=[•▪●])/);
+  const scores = sentences.map((s) => [...keyWords(s)].filter((w) => wanted.has(w)).length);
+  const best = Math.max(...scores);
+  const needed = Math.max(Math.min(2, wanted.size), Math.ceil(best / 2));
+  node.replaceChildren(...sentences.flatMap((sentence, i) =>
+    [scores[i] >= needed ? element("mark", "", sentence) : document.createTextNode(sentence), " "]));
+}
+
+// ---------- Research papers ----------
+
+const dialog = $("arxiv");
+function openArxiv() {
+  showMenu(false);
+  $("sidebar").classList.remove("open");
+  dialog.showModal();
+  $("arxiv-query").focus();
+}
+$("open-arxiv").onclick = openArxiv;
+$("pick-paper").onclick = openArxiv;
+$("close-arxiv").onclick = () => dialog.close();
+
+$("arxiv-form").onsubmit = async (event) => {
+  event.preventDefault();
+  $("arxiv-status").textContent = "Searching…";
+  $("papers").replaceChildren();
+  try {
+    const papers = await api("/arxiv?query=" + encodeURIComponent($("arxiv-query").value.trim()));
+    $("arxiv-status").textContent = papers.length ? "" : "No papers found. Try other words.";
+    $("papers").replaceChildren(...papers.map(paperCard));
+  } catch (error) {
+    $("arxiv-status").textContent = error.message;
+  }
+};
+
+function paperCard(paper) {
+  const card = element("div", "paper");
+  const add = element("button", "pill", "＋ Add to chat");
+  add.onclick = async () => {
+    add.disabled = true;
+    add.textContent = "Downloading and reading…";
+    try {
+      const result = await api("/arxiv/add", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: paper.id, title: paper.title }),
+      });
+      await loadDocuments();
+      dialog.close();
+      if (stopper) drawSidebar();
+      else await openChat(result.id);
+    } catch (error) {
+      $("arxiv-status").textContent = error.message;
+      add.disabled = false;
+      add.textContent = "＋ Add to chat";
+    }
+  };
+  card.append(
+    element("strong", "", paper.title),
+    element("small", "", paper.authors.join(", ") + " · " + paper.year),
+    element("p", "", paper.summary.slice(0, 260) + (paper.summary.length > 260 ? "…" : "")),
+    add,
+  );
+  return card;
+}
+
+// ---------- Asking ----------
+
+function setBusy(busy) {
+  send.textContent = busy ? "■" : "↑";
+  send.title = busy ? "Stop" : "Send";
+  $("clear").disabled = busy;
+}
+
+async function ask(text) {
+  if (stopper || !text) return;
+  const ids = documents.filter((d) => !excluded.has(d.id)).map((d) => d.id);
+  if (!documents.length || (current === "all" && !ids.length)) {
+    $("status").textContent = documents.length ? "Switch on at least one document." : "Upload a document first.";
+    return;
+  }
+  $("status").textContent = "";
+  messages.querySelector(".welcome")?.remove();
+  addUser(text);
+  const bot = addBot();
+  scrollDown();
+  stopper = new AbortController();
+  setBusy(true);
+  let written = "";
+
+  try {
+    const response = await request("/chats/" + current + "/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: text, document_ids: current === "all" ? ids : [] }),
+      signal: stopper.signal,
+    });
+    // Read the reply line by line as it arrives.
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    let finished = false;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const lines = buffer.split("\n");
+      buffer = lines.pop();  // the last line may be incomplete
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (event.type === "error") throw new Error(event.detail);
+        // Follow the text only if the user has not scrolled up.
+        const atBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 80;
+        if (event.type === "token") {
+          written += event.text;
+          if (written) setText(bot.text, written);
+        } else {
+          finished = true;
+          finishBot(bot, event.answer, event.sources, event.cached);
+        }
+        if (atBottom) scrollDown();
+      }
+    }
+    if (!finished) throw new Error("The answer was cut off. Please try again.");
+  } catch (error) {
+    if (error.name === "AbortError") {
+      bot.text.textContent = (written ? written + "\n\n" : "") + "(Stopped, not saved)";
+    } else {
+      bot.row.classList.add("error");
+      bot.text.textContent = error.message;
+    }
+  }
+  stopper = null;
+  setBusy(false);
+  question.focus();
+}
+
+$("form").onsubmit = (event) => {
+  event.preventDefault();  // stops the page from reloading
+  if (stopper) return stopper.abort();
+  const text = question.value.trim();
+  if (!text) return;
+  question.value = "";
+  question.style.height = "auto";
+  ask(text);
+};
+
+question.onkeydown = (event) => {
+  // Enter sends; Shift+Enter makes a new line.
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    if (!stopper) $("form").requestSubmit();
+  }
+};
+question.oninput = () => {
+  question.style.height = "auto";
+  question.style.height = question.scrollHeight + "px";
+};
+
+// ---------- Uploading ----------
+
+async function upload(files) {
+  const problems = [];
+  let last = null;
+  for (const file of files) {
+    $("status").textContent = "Reading " + file.name + "…";
+    const body = new FormData();
+    body.append("file", file);
+    try {
+      last = (await api("/upload", { method: "POST", body })).id;
+    } catch (error) {
+      problems.push(file.name + ": " + error.message);
+    }
+  }
+  await loadDocuments();
+  if (last && !stopper) await openChat(last);
+  else drawHeader();
+  $("status").textContent = problems.join("\n");
+}
+
+for (const id of ["file", "image-input", "doc-input"]) {
+  // Copy the list first, because upload() clears the box.
+  $(id).onchange = () => {
+    const files = [...$(id).files];
+    $(id).value = "";
+    upload(files);
+  };
+}
+
+// The "+" menu in the question box.
+function showMenu(show) {
+  $("menu-box").hidden = !show;
+  $("plus").setAttribute("aria-expanded", show);
+}
+$("plus").onclick = () => showMenu($("menu-box").hidden);
+$("pick-image").onclick = () => { showMenu(false); $("image-input").click(); };
+$("pick-doc").onclick = () => { showMenu(false); $("doc-input").click(); };
+addEventListener("click", (event) => {
+  if (!event.target.closest("#menu-box, #plus")) showMenu(false);
+});
+addEventListener("keydown", (event) => event.key === "Escape" && showMenu(false));
+
+// Files can be dropped anywhere on the page, or a screenshot pasted.
+let dragDepth = 0;
+const hasFiles = (event) => event.dataTransfer.types.includes("Files");
+addEventListener("dragenter", (event) => {
+  if (hasFiles(event) && ++dragDepth) $("drop-screen").hidden = false;
+});
+addEventListener("dragleave", (event) => {
+  if (hasFiles(event) && --dragDepth <= 0) $("drop-screen").hidden = true;
+});
+addEventListener("dragover", (event) => event.preventDefault());
+addEventListener("drop", (event) => {
+  event.preventDefault();  // stops the browser from opening the file
+  dragDepth = 0;
+  $("drop-screen").hidden = true;
+  if (event.dataTransfer.files.length) upload([...event.dataTransfer.files]);
+});
+addEventListener("paste", (event) => {
+  const files = [...event.clipboardData.files];
+  if (!files.length) return;
+  event.preventDefault();
+  // Pasted screenshots are all called "image.png", so add the time.
+  upload(files.map((f) => new File([f], "pasted-" + Date.now() + "-" + f.name, { type: f.type })));
+});
+
+// ---------- Header buttons ----------
+
+$("clear").onclick = async () => {
+  if (!confirm("Clear this chat?")) return;
+  await api("/chats/" + current + "/messages", { method: "DELETE" });
+  await openChat(current);
+};
+$("status").onclick = () => ($("status").textContent = "");
+$("menu").onclick = () => $("sidebar").classList.toggle("open");
+$("theme").onclick = () => {
+  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("theme", theme);
+};
+
+function setColor(color) {
+  document.documentElement.dataset.color = color;
+  localStorage.setItem("color", color);
+}
+for (const dot of $("colors").children) dot.onclick = () => setColor(dot.dataset.color);
+setColor(localStorage.getItem("color") || "violet");
+
+document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";
+loadDocuments()
+  .then(() => openChat(current))
+  .catch((error) => ($("status").textContent = error.message));

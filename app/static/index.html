@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DocChat</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="brand"><span class="logo">✦</span> DocChat</div>
+    <label class="upload" id="drop">
+      <strong>＋ Upload documents</strong>
+      <small>or drop files here</small>
+      <input id="file" type="file" accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp,.bmp" multiple hidden>
+    </label>
+    <button id="open-arxiv" class="ghost">🔬 Find research papers</button>
+    <div class="section">Chats</div>
+    <ul id="chats"></ul>
+    <p class="hint">PDF, DOCX, TXT, MD, images · up to 10 files, 10 MB each</p>
+  </aside>
+
+  <main>
+    <header>
+      <button id="menu" class="icon" title="Show chats">☰</button>
+      <div class="title">
+        <div id="title">All documents</div>
+        <div id="subtitle"></div>
+      </div>
+      <button id="clear" class="ghost">Clear chat</button>
+      <div id="colors" title="Choose a colour">
+        <button data-color="violet" title="Violet"></button>
+        <button data-color="ocean" title="Ocean"></button>
+        <button data-color="sunset" title="Sunset"></button>
+        <button data-color="forest" title="Forest"></button>
+      </div>
+      <button id="theme" class="icon" title="Light or dark">◐</button>
+    </header>
+    <div id="chips"></div>
+    <div id="messages"></div>
+    <form id="form">
+      <div class="composer">
+        <div id="menu-box" hidden>
+          <button type="button" id="pick-image"><span class="tile pink">🖼️</span><span><strong>Image</strong><small>PNG, JPG, WEBP, BMP</small></span></button>
+          <button type="button" id="pick-doc"><span class="tile blue">📄</span><span><strong>Document</strong><small>PDF, DOCX, TXT, MD</small></span></button>
+          <button type="button" id="pick-paper"><span class="tile green">🔬</span><span><strong>Research paper</strong><small>Search arXiv</small></span></button>
+        </div>
+        <button type="button" id="plus" title="Add an image or document" aria-expanded="false">＋</button>
+        <input id="image-input" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp" multiple hidden>
+        <input id="doc-input" type="file" accept=".pdf,.docx,.txt,.md" multiple hidden>
+        <textarea id="question" rows="1" maxlength="1000" placeholder="Ask anything about your document…"></textarea>
+        <button id="send" title="Send">↑</button>
+      </div>
+      <p class="hint">Answers come only from your documents. Check the sources.</p>
+    </form>
+  </main>
+
+  <dialog id="arxiv">
+    <div class="dialog-head">
+      <strong>🔬 Find research papers on arXiv</strong>
+      <button id="close-arxiv" class="icon" title="Close">✕</button>
+    </div>
+    <form id="arxiv-form">
+      <input id="arxiv-query" placeholder="e.g. retrieval augmented generation" minlength="2" maxlength="200" required>
+      <button>Search</button>
+    </form>
+    <p id="arxiv-status"></p>
+    <div id="papers"></div>
+  </dialog>
+  <div id="status" role="status"></div>
+  <div id="drop-screen" hidden><div>📥<strong>Drop to upload</strong></div></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
