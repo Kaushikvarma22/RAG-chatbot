@@ -1,78 +1,144 @@
-# RAG Chatbot (DocChat)
+# DocChat: a RAG chatbot for your documents
 
-Ask questions about your PDFs, Word files, text files, images and arXiv research papers.
-Answers come only from your documents, with the source page shown.
+Ask questions about PDFs, Word files, images and research papers, and get answers **only from those
+files**, with the source page and passage shown. If the answer is not there, it says so.
 
-## Features
+**Python · FastAPI · ChromaDB · FastEmbed · SQLite · Ollama / Groq · Docker · Render**
 
-- Upload PDF, DOCX, TXT, MD and images (up to 10 files, 10 MB each)
-- OCR for images and scanned PDF pages
-- Hybrid search: meaning (embeddings) plus exact words (BM25)
-- A separate saved chat for each document, and one across all documents
-- Streaming answers, follow-up questions and saved answers for repeated questions
-- Source passages with the matching sentences highlighted
-- Search arXiv and add a paper with one click
-- Says "No related information found" when the documents do not answer
+![Home screen with the upload menu](docs/home.png)
 
-## How it works
+## Highlights
 
-```
-Upload:   file -> text (OCR if needed) -> chunks -> embeddings -> ChromaDB
-Question: saved answer? -> hybrid search -> best chunks -> LLM -> answer + sources
-```
+- **Hybrid search:** meaning (vector embeddings) and exact words (BM25), merged with reciprocal rank fusion
+- **Grounded answers:** cited pages, highlighted sentences, and refusal when nothing relevant is found
+- **Many inputs:** PDF, DOCX, TXT, Markdown, images and scanned PDFs (OCR), and arXiv papers
+- **Chat experience:** a saved chat per document, follow-up questions, streaming replies, light and dark themes
+- **Local or cloud model:** Ollama keeps data on your computer; Groq is used for deployment
+- **Engineering:** automated tests, a repeatable accuracy check, password protection, Docker
 
-| Part | Tool |
+## Screenshots
+
+| Source passage behind an answer | arXiv paper search |
 |---|---|
-| Backend | FastAPI |
-| Embeddings | FastEmbed, `BAAI/bge-small-en-v1.5` |
-| Vector database | ChromaDB |
-| Chat history and saved answers | SQLite |
-| OCR | RapidOCR |
-| LLM | Ollama `qwen3:4b-instruct` (local), or Groq |
-| Frontend | HTML, CSS, JavaScript |
+| ![Answer with its source passage](docs/sources.png) | ![Searching arXiv](docs/arxiv.png) |
 
-## Run it (Windows)
+## Architecture
 
-You need Python 3.13 and [Ollama](https://ollama.com).
+```mermaid
+flowchart LR
+    subgraph Indexing
+        A[File or arXiv paper] --> B[Extract text / OCR]
+        B --> C[Overlapping chunks]
+        C --> D[Embeddings]
+        D --> E[(ChromaDB)]
+    end
+    subgraph Answering
+        Q[Question] --> K{Saved answer?}
+        K -- yes --> R[Reply]
+        K -- no --> H[Hybrid search]
+        E --> H
+        H --> L[LLM with strict prompt]
+        L --> R
+        R --> S[(SQLite history)]
+    end
+```
+
+1. **Chunking:** text is split into pieces of about 1,000 characters with a 150 character overlap.
+2. **Embedding:** each piece is embedded once with `BAAI/bge-small-en-v1.5`; identical files are detected by hash.
+3. **Retrieval:** vector and keyword rankings are merged, limited to the documents of the current chat.
+4. **Generation:** the model receives only the retrieved excerpts. Detailed questions on short documents use the whole document.
+5. **Citations:** source numbers are turned into page labels with the matching passage.
+
+## Accuracy
+
+53 questions over three short sample documents and the paper *Attention Is All You Need*,
+run with the local model:
+
+| Measure | Result |
+|---|---|
+| Answerable questions answered correctly | 43 / 43 |
+| Unanswerable questions refused | 9 / 10 |
+
+This is a basic fact check on clean text, not a general benchmark. Details and the missed question:
+[eval/REPORT.md](eval/REPORT.md).
+
+## Problems solved along the way
+
+| Problem | Fix |
+|---|---|
+| Answers were slow because the model wrote hidden "thinking" text first | Switched to the instruct version of the model |
+| Vector search alone can miss exact names and codes | Added BM25 keyword ranking |
+| OCR of a large image peaked near 900 MB, too much for a free server | OCR is switched off there with a setting |
+| The model left stray citation marks in answers | Citations are parsed and removed in code |
+
+## Run it locally
+
+Needs Python 3.13 and [Ollama](https://ollama.com). Commands are for Windows PowerShell.
 
 ```powershell
+git clone https://github.com/Kaushikvarma22/RAG-chatbot.git
+cd RAG-chatbot
 ollama pull qwen3:4b-instruct
 python -m venv $env:USERPROFILE\.venvs\rag-chatbot
 & $env:USERPROFILE\.venvs\rag-chatbot\Scripts\python.exe -m pip install -r requirements.txt
 .\run.bat
 ```
 
-Open http://localhost:8000.
+Open http://localhost:8000. Interactive API documentation is at `/docs`.
 
-To use Groq instead, create a `.env` file (never commit it):
+### Settings
 
-```
-LLM_PROVIDER=groq
-GROQ_API_KEY=your-key
-```
+Optional, in a `.env` file (never committed):
 
-With Groq, your question and the matching parts of your documents are sent to Groq.
+| Name | Default | Meaning |
+|---|---|---|
+| `LLM_PROVIDER` | `ollama` | `ollama` or `groq` |
+| `GROQ_API_KEY` | | Needed for Groq |
+| `OLLAMA_MODEL` | `qwen3:4b-instruct` | Local model |
+| `APP_PASSWORD` | | Asks for a password when set |
+| `ENABLE_OCR` | `true` | Read images and scanned pages |
 
-## Tests and accuracy
+With Groq, the question and the matching parts of your documents are sent to Groq.
+
+## Tests
 
 ```powershell
 & $env:USERPROFILE\.venvs\rag-chatbot\Scripts\python.exe -m pytest
 & $env:USERPROFILE\.venvs\rag-chatbot\Scripts\python.exe eval\run_eval.py
 ```
 
-Results and their limits are in [eval/REPORT.md](eval/REPORT.md).
+The tests replace the LLM with a stand-in, so they are fast and repeatable. The accuracy check uses
+the real model and downloads the paper from arXiv.
 
-## Deploy on Render
+## Deployment
 
-`Dockerfile` and `render.yaml` are included. In Render choose **New → Blueprint**, pick this
-repository, and enter `GROQ_API_KEY` and `APP_PASSWORD` when asked.
+`Dockerfile` and `render.yaml` are included. In Render choose **New → Blueprint**, pick the
+repository and enter `GROQ_API_KEY` and `APP_PASSWORD`. A password-protected demo is available on request.
 
-On the free plan image reading is switched off (not enough memory), the app sleeps when idle,
-and uploaded files and chats are lost on every restart.
+On the free plan image reading is off, the app sleeps when idle, and uploaded files and chats are
+lost on restart.
 
-## Limits
+## Project structure
 
-- OCR reads text in pictures; it does not describe photos. Handwriting may be misread.
-- For long documents, an answer uses only the most relevant parts.
-- A small local model can make mistakes, so check the cited source.
-- There is one shared password and no user accounts: everyone who signs in sees the same files.
+```
+app/
+  main.py        API endpoints and password check
+  documents.py   File reading and chunking
+  ocr.py         Text from images and scans
+  search.py      Embeddings, ChromaDB, hybrid search
+  answer.py      RAG logic, prompts, citations
+  llm.py         Ollama and Groq clients
+  history.py     Chats and saved answers (SQLite)
+  arxiv.py       Paper search and download
+  static/        Web interface
+tests/           Automated tests
+eval/            Sample documents, questions and report
+docs/            Screenshots
+```
+
+## Limits and next ideas
+
+- OCR reads text in pictures; it does not describe photos, and handwriting may be misread.
+- Long documents are answered from the most relevant parts, so points can be missed.
+- A small model can make mistakes: check the cited source.
+- One shared password, no user accounts. Next: per-user logins, permanent storage and a re-ranking step.

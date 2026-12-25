@@ -13,7 +13,7 @@ from pathlib import Path
 EVAL_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(EVAL_DIR.parent))
 
-from app import answer, config, documents, history, llm, search  # noqa: E402
+from app import answer, arxiv, config, documents, history, llm, search  # noqa: E402
 
 
 def contains(text, options):
@@ -30,6 +30,10 @@ def main():
     for path in sorted((EVAL_DIR / "documents").glob("*.txt")):
         ids.append(documents.add_document(path.name, path.read_bytes())["id"])
         search.index_document(ids[-1])
+    # A real, long research paper (downloaded from arXiv) makes search harder.
+    paper = arxiv.download_pdf("1706.03762")
+    ids.append(documents.add_document("attention.pdf", paper)["id"])
+    search.index_document(ids[-1])
     llm.warm_up()
 
     questions = json.loads((EVAL_DIR / "questions.json").read_text(encoding="utf-8"))
@@ -63,7 +67,8 @@ Date: {date.today():%d %B %Y}. Model: `{model}`. Embeddings: `{search.MODEL_NAME
 | Unanswerable questions correctly refused | {sum(r['correct'] for r in fake)}/{len(fake)} |
 | Average time per question | {sum(seconds) / len(seconds):.1f} s |
 
-This is a small test on {len(ids)} short, made-up documents with clean text. An answer counts as
+This is a small test on {len(ids) - 1} short, made-up documents and one research paper
+("Attention Is All You Need"), {len(questions)} questions in total. An answer counts as
 correct when it contains the expected fact, so it is a basic check, not a full quality review.
 Real documents, especially long or scanned ones, will likely score lower.
 """

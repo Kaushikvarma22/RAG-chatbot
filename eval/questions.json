@@ -1,27 +1,344 @@
 [
-  {"question": "When does the gym close on Saturdays?", "expect": ["8"], "source": "gym.txt"},
-  {"question": "How much is the yearly gym plan?", "expect": ["16000|16,000"], "source": "gym.txt"},
-  {"question": "What discount do students get at the gym?", "expect": ["15"], "source": "gym.txt"},
-  {"question": "For how many days can a yearly member freeze the membership?", "expect": ["45"], "source": "gym.txt"},
-  {"question": "Can a monthly plan be frozen?", "expect": ["no|cannot|can't|not"], "source": "gym.txt"},
-  {"question": "How long can I use a treadmill when others are waiting?", "expect": ["30"], "source": "gym.txt"},
-  {"question": "How much does child membership of the library cost per year?", "expect": ["100"], "source": "library.txt"},
-  {"question": "How many books can an adult borrow at once?", "expect": ["4|four"], "source": "library.txt"},
-  {"question": "What is the late fine at the library?", "expect": ["5"], "source": "library.txt"},
-  {"question": "On which day is the library closed every week?", "expect": ["monday"], "source": "library.txt"},
-  {"question": "How much does photocopying cost?", "expect": ["2"], "source": "library.txt"},
-  {"question": "Do senior citizens pay to join the library?", "expect": ["no|free"], "source": "library.txt"},
-  {"question": "What is the power of each solar panel?", "expect": ["400"], "source": "solar.txt"},
-  {"question": "At what angle should the panels be tilted?", "expect": ["17"], "source": "solar.txt"},
-  {"question": "How often should the panels be cleaned?", "expect": ["15"], "source": "solar.txt"},
-  {"question": "What does E07 mean?", "expect": ["overheat"], "source": "solar.txt"},
-  {"question": "What does E12 mean?", "expect": ["cable"], "source": "solar.txt"},
-  {"question": "How long is the inverter warranty?", "expect": ["5|five"], "source": "solar.txt"},
-  {"question": "Is the battery included in the solar kit?", "expect": ["no|separately|not"], "source": "solar.txt"},
-  {"question": "What should I do if the inverter shows a steady red light?", "expect": ["switch off", "five|5"], "source": "solar.txt"},
-  {"question": "What is the capital of France?", "expect": null},
-  {"question": "How much does a personal trainer earn at the gym?", "expect": null},
-  {"question": "Who is the head librarian?", "expect": null},
-  {"question": "What is the price of the solar kit?", "expect": null},
-  {"question": "How do I cook biryani?", "expect": null}
+ {
+  "question": "When does the gym close on Saturdays?",
+  "expect": [
+   "8"
+  ],
+  "source": "gym.txt"
+ },
+ {
+  "question": "How much is the yearly gym plan?",
+  "expect": [
+   "16000|16,000"
+  ],
+  "source": "gym.txt"
+ },
+ {
+  "question": "What discount do students get at the gym?",
+  "expect": [
+   "15"
+  ],
+  "source": "gym.txt"
+ },
+ {
+  "question": "For how many days can a yearly member freeze the membership?",
+  "expect": [
+   "45"
+  ],
+  "source": "gym.txt"
+ },
+ {
+  "question": "Can a monthly plan be frozen?",
+  "expect": [
+   "no|cannot|can't|not"
+  ],
+  "source": "gym.txt"
+ },
+ {
+  "question": "How long can I use a treadmill when others are waiting?",
+  "expect": [
+   "30"
+  ],
+  "source": "gym.txt"
+ },
+ {
+  "question": "How much does child membership of the library cost per year?",
+  "expect": [
+   "100"
+  ],
+  "source": "library.txt"
+ },
+ {
+  "question": "How many books can an adult borrow at once?",
+  "expect": [
+   "4|four"
+  ],
+  "source": "library.txt"
+ },
+ {
+  "question": "What is the late fine at the library?",
+  "expect": [
+   "5"
+  ],
+  "source": "library.txt"
+ },
+ {
+  "question": "On which day is the library closed every week?",
+  "expect": [
+   "monday"
+  ],
+  "source": "library.txt"
+ },
+ {
+  "question": "How much does photocopying cost?",
+  "expect": [
+   "2"
+  ],
+  "source": "library.txt"
+ },
+ {
+  "question": "Do senior citizens pay to join the library?",
+  "expect": [
+   "no|free"
+  ],
+  "source": "library.txt"
+ },
+ {
+  "question": "What is the power of each solar panel?",
+  "expect": [
+   "400"
+  ],
+  "source": "solar.txt"
+ },
+ {
+  "question": "At what angle should the panels be tilted?",
+  "expect": [
+   "17"
+  ],
+  "source": "solar.txt"
+ },
+ {
+  "question": "How often should the panels be cleaned?",
+  "expect": [
+   "15"
+  ],
+  "source": "solar.txt"
+ },
+ {
+  "question": "What does E07 mean?",
+  "expect": [
+   "overheat"
+  ],
+  "source": "solar.txt"
+ },
+ {
+  "question": "What does E12 mean?",
+  "expect": [
+   "cable"
+  ],
+  "source": "solar.txt"
+ },
+ {
+  "question": "How long is the inverter warranty?",
+  "expect": [
+   "5|five"
+  ],
+  "source": "solar.txt"
+ },
+ {
+  "question": "Is the battery included in the solar kit?",
+  "expect": [
+   "no|separately|not"
+  ],
+  "source": "solar.txt"
+ },
+ {
+  "question": "What should I do if the inverter shows a steady red light?",
+  "expect": [
+   "switch off",
+   "five|5"
+  ],
+  "source": "solar.txt"
+ },
+ {
+  "question": "What is the capital of France?",
+  "expect": null
+ },
+ {
+  "question": "How much does a personal trainer earn at the gym?",
+  "expect": null
+ },
+ {
+  "question": "Who is the head librarian?",
+  "expect": null
+ },
+ {
+  "question": "What is the price of the solar kit?",
+  "expect": null
+ },
+ {
+  "question": "How do I cook biryani?",
+  "expect": null
+ },
+ {
+  "question": "I am a college student. What price cut can I get on a gym plan?",
+  "expect": [
+   "15"
+  ],
+  "source": "gym.txt"
+ },
+ {
+  "question": "Is a ten year old allowed to lift weights?",
+  "expect": [
+   "no|not"
+  ],
+  "source": "gym.txt"
+ },
+ {
+  "question": "If I leave my bag in a gym locker overnight, how long is it kept?",
+  "expect": [
+   "7|seven"
+  ],
+  "source": "gym.txt"
+ },
+ {
+  "question": "Until what time is the gym open on Sunday?",
+  "expect": [
+   "1"
+  ],
+  "source": "gym.txt"
+ },
+ {
+  "question": "What is the one-time fee for new gym members?",
+  "expect": [
+   "500"
+  ],
+  "source": "gym.txt"
+ },
+ {
+  "question": "How many times can a library book be renewed?",
+  "expect": [
+   "twice|2|two"
+  ],
+  "source": "library.txt"
+ },
+ {
+  "question": "At what amount of unpaid fines is borrowing stopped?",
+  "expect": [
+   "200"
+  ],
+  "source": "library.txt"
+ },
+ {
+  "question": "How long in advance must the group study room be booked?",
+  "expect": [
+   "two days|2 days"
+  ],
+  "source": "library.txt"
+ },
+ {
+  "question": "How many people can sit in the reading hall?",
+  "expect": [
+   "80"
+  ],
+  "source": "library.txt"
+ },
+ {
+  "question": "How much space should be left between the panels and the roof?",
+  "expect": [
+   "10"
+  ],
+  "source": "solar.txt"
+ },
+ {
+  "question": "Can I wash the solar panels with soap?",
+  "expect": [
+   "no|not"
+  ],
+  "source": "solar.txt"
+ },
+ {
+  "question": "What does a blinking yellow light mean?",
+  "expect": [
+   "sunlight"
+  ],
+  "source": "solar.txt"
+ },
+ {
+  "question": "How many panels come in the kit?",
+  "expect": [
+   "8|eight"
+  ],
+  "source": "solar.txt"
+ },
+ {
+  "question": "How many layers does the Transformer encoder have?",
+  "expect": [
+   "6|six"
+  ],
+  "source": "attention.pdf"
+ },
+ {
+  "question": "How many parallel attention heads does the Transformer use?",
+  "expect": [
+   "8|eight"
+  ],
+  "source": "attention.pdf"
+ },
+ {
+  "question": "What is the dimension of the model, d_model?",
+  "expect": [
+   "512"
+  ],
+  "source": "attention.pdf"
+ },
+ {
+  "question": "Which optimizer was used to train the Transformer?",
+  "expect": [
+   "adam"
+  ],
+  "source": "attention.pdf"
+ },
+ {
+  "question": "How many warmup steps were used for the learning rate?",
+  "expect": [
+   "4000|4,000"
+  ],
+  "source": "attention.pdf"
+ },
+ {
+  "question": "What BLEU score did the big model get on English-to-German translation?",
+  "expect": [
+   "28.4"
+  ],
+  "source": "attention.pdf"
+ },
+ {
+  "question": "What value of label smoothing was used?",
+  "expect": [
+   "0.1"
+  ],
+  "source": "attention.pdf"
+ },
+ {
+  "question": "Which GPUs were used for training?",
+  "expect": [
+   "p100"
+  ],
+  "source": "attention.pdf"
+ },
+ {
+  "question": "How long did the big models take to train?",
+  "expect": [
+   "3.5"
+  ],
+  "source": "attention.pdf"
+ },
+ {
+  "question": "What dropout rate did the base model use?",
+  "expect": [
+   "0.1"
+  ],
+  "source": "attention.pdf"
+ },
+ {
+  "question": "How much money did it cost to train the Transformer?",
+  "expect": null
+ },
+ {
+  "question": "What is the phone number of the gym?",
+  "expect": null
+ },
+ {
+  "question": "How much does the library charge for internet use per hour?",
+  "expect": null
+ },
+ {
+  "question": "What is the weight of one solar panel?",
+  "expect": null
+ },
+ {
+  "question": "Who is the Prime Minister of India?",
+  "expect": null
+ }
 ]
