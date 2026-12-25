@@ -1,0 +1,6 @@
+.env
+.git
+data
+__pycache__
+.pytest_cache
+PROJECT_BRIEF.md

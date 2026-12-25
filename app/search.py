@@ -20,7 +20,9 @@ MODEL_DIR = Path.home() / ".cache" / "fastembed"
 # "lru_cache" means: load once, then reuse. Loading the model is slow.
 @lru_cache
 def get_model():
-    return TextEmbedding(MODEL_NAME, cache_dir=str(MODEL_DIR))
+    # One thread on a small server keeps memory low.
+    threads = 1 if config.ON_SERVER else None
+    return TextEmbedding(MODEL_NAME, cache_dir=str(MODEL_DIR), threads=threads)
 
 
 @lru_cache
@@ -42,7 +44,7 @@ def index_document(document_id):
     record = documents.get_document(document_id)
     texts = [chunk["text"] for chunk in record["chunks"]]
     # All chunks are embedded in batches, which is faster than one by one.
-    embeddings = list(get_model().passage_embed(texts, batch_size=32))
+    embeddings = list(get_model().passage_embed(texts, batch_size=8 if config.ON_SERVER else 32))
     collection.upsert(
         ids=[f"{document_id}:{number}" for number in range(len(texts))],
         documents=texts,

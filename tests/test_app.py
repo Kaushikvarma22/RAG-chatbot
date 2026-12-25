@@ -3,7 +3,7 @@ import json
 
 from PIL import Image, ImageDraw, ImageFont
 
-from app import answer, documents
+from app import answer, config, documents
 
 LEASE = b"The monthly rent is 15000 rupees. The tenant must give two months notice. Pets are not allowed."
 
@@ -25,6 +25,25 @@ def picture(text):
     buffer = io.BytesIO()
     image.save(buffer, "PNG")
     return buffer.getvalue()
+
+
+def test_password_protects_the_app(client, monkeypatch):
+    monkeypatch.setattr(config, "APP_PASSWORD", "open-sesame")
+    assert client.get("/documents").status_code == 401
+    assert client.get("/documents", auth=("me", "wrong")).status_code == 401
+    assert client.get("/documents", auth=("me", "open-sesame")).status_code == 200
+    assert client.get("/health").status_code == 200
+
+
+def test_server_without_password_stays_closed(client, monkeypatch):
+    monkeypatch.setattr(config, "ON_SERVER", True)
+    monkeypatch.setattr(config, "APP_PASSWORD", "")
+    assert client.get("/documents").status_code == 503
+
+
+def test_images_are_refused_when_ocr_is_off(client, monkeypatch):
+    monkeypatch.setattr(config, "ENABLE_OCR", False)
+    assert upload(client, "a.png", picture("hello")).status_code == 400
 
 
 def test_chunks_overlap_and_keep_words_whole():

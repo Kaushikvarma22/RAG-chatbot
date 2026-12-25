@@ -1,0 +1,18 @@
+# Tells Render how to run the app. Secret values are typed on Render's website.
+services:
+  - type: web
+    name: rag-chatbot
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: LLM_PROVIDER
+        value: groq
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: ENABLE_OCR
+        value: "false"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: APP_PASSWORD
+        sync: false

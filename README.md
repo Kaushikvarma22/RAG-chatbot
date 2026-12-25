@@ -62,9 +62,17 @@ With Groq, your question and the matching parts of your documents are sent to Gr
 
 Results and their limits are in [eval/REPORT.md](eval/REPORT.md).
 
+## Deploy on Render
+
+`Dockerfile` and `render.yaml` are included. In Render choose **New → Blueprint**, pick this
+repository, and enter `GROQ_API_KEY` and `APP_PASSWORD` when asked.
+
+On the free plan image reading is switched off (not enough memory), the app sleeps when idle,
+and uploaded files and chats are lost on every restart.
+
 ## Limits
 
 - OCR reads text in pictures; it does not describe photos. Handwriting may be misread.
 - For long documents, an answer uses only the most relevant parts.
 - A small local model can make mistakes, so check the cited source.
-- There are no user accounts. Run it for yourself, not as a shared public service.
+- There is one shared password and no user accounts: everyone who signs in sees the same files.

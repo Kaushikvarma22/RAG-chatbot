@@ -1,10 +1,12 @@
 """The backend. Every address (endpoint) of the app starts here."""
+import base64
 import json
+import secrets
 import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -26,6 +28,31 @@ async def lifespan(app):
 
 
 app = FastAPI(title="RAG Chatbot", lifespan=lifespan)
+
+
+def password_ok(header):
+    """Checks the "Basic" sign-in the browser sends. Any user name is accepted."""
+    try:
+        kind, encoded = header.split(" ", 1)
+        password = base64.b64decode(encoded).split(b":", 1)[1]
+    except (ValueError, IndexError):
+        return False
+    # compare_digest takes the same time for any guess, so timing reveals nothing.
+    return kind.lower() == "basic" and secrets.compare_digest(password, config.APP_PASSWORD.encode())
+
+
+@app.middleware("http")
+async def require_password(request, call_next):
+    """Runs before every request. "/health" stays open so the server can be checked."""
+    if request.url.path != "/health":
+        if config.ON_SERVER and not config.APP_PASSWORD:
+            return PlainTextResponse("Set APP_PASSWORD on the server first.", status_code=503)
+        if config.APP_PASSWORD and not password_ok(request.headers.get("authorization", "")):
+            return PlainTextResponse(
+                "Password needed.", status_code=401,
+                headers={"WWW-Authenticate": 'Basic realm="DocChat"'},
+            )
+    return await call_next(request)
 # Lets the browser download the page's style and script files.
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 

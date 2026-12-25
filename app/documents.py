@@ -7,7 +7,7 @@ from pathlib import Path
 from docx import Document
 from pypdf import PdfReader
 
-from app import config, ocr
+from app import config
 
 DATA_DIR = config.PROJECT_DIR / "data" / "documents"
 
@@ -31,13 +31,17 @@ def extract_pages(filename, data):
         pages = [page.extract_text() or "" for page in reader.pages]
         # Pages with almost no text are probably scans, so read them with OCR.
         scanned = [number for number, text in enumerate(pages) if len(text.strip()) < 20]
-        if len(scanned) > MAX_OCR_PAGES:
-            raise ValueError(f"The PDF has more than {MAX_OCR_PAGES} scanned pages.")
-        if scanned:
+        if scanned and config.ENABLE_OCR:
+            if len(scanned) > MAX_OCR_PAGES:
+                raise ValueError(f"The PDF has more than {MAX_OCR_PAGES} scanned pages.")
+            from app import ocr  # loaded only when needed, to save memory
             for number, text in ocr.read_pdf_pages(data, scanned).items():
                 pages[number] = max(pages[number], text, key=len)
         return pages
     if suffix in IMAGE_TYPES:
+        if not config.ENABLE_OCR:
+            raise ValueError("Image reading is switched off on this server.")
+        from app import ocr
         return [ocr.read_image(data)]
     if suffix == ".docx":
         doc = Document(io.BytesIO(data))

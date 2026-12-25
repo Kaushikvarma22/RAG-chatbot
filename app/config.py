@@ -11,6 +11,12 @@ load_dotenv(PROJECT_DIR / ".env")
 # os.getenv(name, default) returns the default if the setting is missing.
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b-instruct")
+# Asked by the browser before the app opens. Empty means no password (laptop use).
+APP_PASSWORD = os.getenv("APP_PASSWORD", "")
+# Reading images needs a lot of memory, so small servers switch it off.
+ENABLE_OCR = os.getenv("ENABLE_OCR", "true").lower() == "true"
+# Render sets this variable by itself.
+ON_SERVER = bool(os.getenv("RENDER"))
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
