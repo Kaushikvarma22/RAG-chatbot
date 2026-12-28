@@ -8,6 +8,14 @@ let documents = [];
 let current = localStorage.getItem("chat") || "all";  // the open chat
 const excluded = new Set();  // documents switched off in the "All documents" chat
 let stopper = null;          // set while an answer is being written
+let demo = false;            // true on the public demo
+
+// Questions the sample documents can answer.
+const SAMPLES = [
+  ["🏋️", "violet", "How much is the yearly gym plan?"],
+  ["📚", "pink", "What is the late fine at the library?"],
+  ["☀️", "green", "What does error E07 mean on the solar inverter?"],
+];
 
 // textContent (not innerHTML) keeps text from files from running as code.
 function element(tag, className, text) {
@@ -62,7 +70,7 @@ function drawSidebar() {
     item.title = chat.name;
     item.append(element("span", "tile " + chat.color, chat.icon), element("span", "name", chat.name));
     item.onclick = () => openChat(chat.id);
-    if (chat.id !== "all") {
+    if (chat.id !== "all" && !demo) {
       const remove = element("button", "remove", "🗑");
       remove.title = "Delete document and its chat";
       remove.onclick = async (event) => {
@@ -135,7 +143,9 @@ function showWelcome() {
     button.onclick = action;
     suggestions.append(button);
   };
-  if (documents.length) {
+  if (demo && current === "all") {
+    for (const [icon, color, text] of SAMPLES) card(icon, color, text, () => ask(text));
+  } else if (documents.length) {
     card("✨", "violet", "Summarise this document", () => ask("Summarise this document"));
     card("🎯", "pink", "What are the key points?", () => ask("What are the key points?"));
     card("🪜", "green", "List the important steps", () => ask("List the important steps"));
@@ -376,6 +386,10 @@ question.oninput = () => {
 // ---------- Uploading ----------
 
 async function upload(files) {
+  if (demo) {
+    $("status").textContent = "Uploading is switched off in the public demo.";
+    return;
+  }
   const problems = [];
   let last = null;
   for (const file of files) {
@@ -420,7 +434,7 @@ addEventListener("keydown", (event) => event.key === "Escape" && showMenu(false)
 let dragDepth = 0;
 const hasFiles = (event) => event.dataTransfer.types.includes("Files");
 addEventListener("dragenter", (event) => {
-  if (hasFiles(event) && ++dragDepth) $("drop-screen").hidden = false;
+  if (!demo && hasFiles(event) && ++dragDepth) $("drop-screen").hidden = false;
 });
 addEventListener("dragleave", (event) => {
   if (hasFiles(event) && --dragDepth <= 0) $("drop-screen").hidden = true;
@@ -463,6 +477,13 @@ for (const dot of $("colors").children) dot.onclick = () => setColor(dot.dataset
 setColor(localStorage.getItem("color") || "violet");
 
 document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";
-loadDocuments()
+api("/health")
+  .then((info) => {
+    demo = info.demo;
+    if (!demo) return;
+    document.body.classList.add("demo");
+    $("note").textContent = "Public demo with made-up sample documents. Uploading is switched off.";
+  })
+  .then(loadDocuments)
   .then(() => openChat(current))
   .catch((error) => ($("status").textContent = error.message));

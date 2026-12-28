@@ -18,6 +18,7 @@ USER app
 # Download the embedding model now, so the first visitor does not wait for it.
 RUN python -c "from pathlib import Path; from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir=str(Path.home()/'.cache'/'fastembed'))"
 COPY --chown=app:app app ./app
+COPY --chown=app:app samples ./samples
 
 ENV PYTHONUNBUFFERED=1
 # Render says which port to use in $PORT.

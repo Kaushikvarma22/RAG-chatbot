@@ -5,12 +5,12 @@ import secrets
 import threading
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+from fastapi import FastAPI, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import answer, arxiv, config, documents, history, llm, search
+from app import answer, arxiv, config, demo, documents, history, llm, search
 
 STATIC_DIR = config.PROJECT_DIR / "app" / "static"
 
@@ -22,6 +22,8 @@ def warm_up():
 
 @asynccontextmanager
 async def lifespan(app):
+    if config.DEMO_MODE:
+        demo.load_samples()
     # Load the models in the background while the app starts.
     threading.Thread(target=warm_up, daemon=True).start()
     yield
@@ -41,10 +43,26 @@ def password_ok(header):
     return kind.lower() == "basic" and secrets.compare_digest(password, config.APP_PASSWORD.encode())
 
 
+async def run_demo(request, call_next):
+    """The rules for visitors of the public demo."""
+    method, path = request.method, request.url.path
+    if demo.is_blocked(method, path):
+        return JSONResponse({"detail": "This is switched off in the public demo."}, status_code=403)
+    if demo.is_question(method, path) and demo.over_limit():
+        return JSONResponse(
+            {"detail": "The demo is busy. Please try again in a minute or later."}, status_code=429)
+    request.state.visitor = demo.visitor_id(request.cookies.get("visitor"))
+    response = await call_next(request)
+    response.set_cookie("visitor", request.state.visitor, max_age=86400, httponly=True, samesite="lax")
+    return response
+
+
 @app.middleware("http")
 async def require_password(request, call_next):
     """Runs before every request. "/health" stays open so the server can be checked."""
     if request.url.path != "/health":
+        if config.DEMO_MODE:
+            return await run_demo(request, call_next)
         if config.ON_SERVER and not config.APP_PASSWORD:
             return PlainTextResponse("Set APP_PASSWORD on the server first.", status_code=503)
         if config.APP_PASSWORD and not password_ok(request.headers.get("authorization", "")):
@@ -72,7 +90,7 @@ def health():
     else:
         model = config.OLLAMA_MODEL
     # Never return the API key here: anyone who opens this page can read it.
-    return {"status": "ok", "llm_provider": config.LLM_PROVIDER, "model": model}
+    return {"status": "ok", "llm_provider": config.LLM_PROVIDER, "model": model, "demo": config.DEMO_MODE}
 
 
 # "post" means the visitor is sending something to the app, here a file.
@@ -173,6 +191,11 @@ def remove_document(document_id: str):
     return {"deleted": document_id}
 
 
+def history_key(request, chat_id):
+    """In the demo, every visitor gets private chats."""
+    return f"{request.state.visitor}:{chat_id}" if config.DEMO_MODE else chat_id
+
+
 # Each document has its own chat, named by its id. "all" is the shared chat.
 def check_chat(chat_id):
     if chat_id != "all":
@@ -180,16 +203,17 @@ def check_chat(chat_id):
 
 
 @app.get("/chats/{chat_id}/messages")
-def show_messages(chat_id: str):
+def show_messages(chat_id: str, request: Request):
     check_chat(chat_id)
-    return history.get_messages(chat_id)
+    return history.get_messages(history_key(request, chat_id))
 
 
 @app.delete("/chats/{chat_id}/messages")
-def clear_messages(chat_id: str):
+def clear_messages(chat_id: str, request: Request):
     check_chat(chat_id)
-    history.clear_chat(chat_id)
-    history.clear_cache()
+    history.clear_chat(history_key(request, chat_id))
+    if not config.DEMO_MODE:  # visitors should not wipe the shared saved answers
+        history.clear_cache()
     return {"cleared": chat_id}
 
 
@@ -199,7 +223,7 @@ class ChatQuestion(BaseModel):
 
 
 @app.post("/chats/{chat_id}/ask")
-def chat(chat_id: str, body: ChatQuestion):
+def chat(chat_id: str, body: ChatQuestion, request: Request):
     """Answers inside a chat, sending the reply piece by piece."""
     check_chat(chat_id)
     # A document's chat only ever searches that document.
@@ -207,14 +231,15 @@ def chat(chat_id: str, body: ChatQuestion):
     if not ids:
         raise HTTPException(status_code=400, detail="Choose at least one document.")
     check_documents(ids)
-    messages = history.get_messages(chat_id)
+    key = history_key(request, chat_id)
+    messages = history.get_messages(key)
     previous = (messages[-2]["text"], messages[-1]["text"]) if len(messages) >= 2 else None
 
     def events():
         try:
             for event in answer.stream_answer(body.question, ids, previous):
                 if event["type"] == "done":
-                    history.add_exchange(chat_id, body.question, event["answer"], event["sources"])
+                    history.add_exchange(key, body.question, event["answer"], event["sources"])
                 yield json.dumps(event) + "\n"
         except llm.LLMError as error:
             yield json.dumps({"type": "error", "detail": str(error)}) + "\n"

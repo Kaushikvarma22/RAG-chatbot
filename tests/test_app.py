@@ -1,3 +1,7 @@
+import time
+
+from app import config, demo
+
 import io
 import json
 
@@ -110,3 +114,28 @@ def test_each_document_has_its_own_chat(client):
 
     client.delete(f"/documents/{lease}")
     assert client.get(f"/chats/{lease}/messages").status_code == 404
+
+
+def test_public_demo(client, monkeypatch):
+    monkeypatch.setattr(config, "DEMO_MODE", True)
+    monkeypatch.setattr(config, "APP_PASSWORD", "secret")
+    demo.recent.clear()
+    demo.load_samples()
+
+    # No password needed, but nothing can be added or deleted.
+    documents_list = client.get("/documents").json()
+    assert len(documents_list) == 3
+    assert client.post("/upload", files={"file": ("a.txt", b"hello")}).status_code == 403
+    assert client.delete("/documents/" + documents_list[0]["id"]).status_code == 403
+    assert client.get("/arxiv?query=rag").status_code == 403
+
+    # Each browser sees only its own chat.
+    client.post("/chats/all/ask", json={"question": "gym fee?", "document_ids": [documents_list[0]["id"]]})
+    assert len(client.get("/chats/all/messages").json()) == 2
+    client.cookies.clear()
+    assert client.get("/chats/all/messages").json() == []
+
+    # Too many questions are refused.
+    demo.recent.extend([time.time()] * demo.PER_MINUTE)
+    assert client.post("/ask", json={"question": "x", "document_ids": ["x"]}).status_code == 429
+    demo.recent.clear()

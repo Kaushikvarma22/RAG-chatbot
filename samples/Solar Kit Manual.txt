@@ -1,0 +1,13 @@
+Rooftop Solar Home Kit - User Manual (sample document)
+
+What is in the box. The kit contains 8 solar panels of 400 watts each, one 3 kilowatt inverter, mounting rails, 30 metres of cable and a monitoring device. The battery is sold separately.
+
+Installation. A certified electrician must install the system. Panels should face south and be tilted at about 17 degrees. Keep a gap of at least 10 centimetres between the panels and the roof for air flow. Switch off the main power supply before connecting the inverter.
+
+Cleaning and care. Clean the panels once every 15 days with plain water and a soft cloth. Do not use detergent or a metal brush. Clean early in the morning, when the panels are cool. Check the cables for damage every six months.
+
+Indicator lights. A steady green light on the inverter means normal operation. A blinking yellow light means the system is waiting for enough sunlight. A steady red light means a fault: switch off the inverter, wait five minutes and switch it on again. If the red light returns, call the service centre.
+
+Error codes. E01 means the grid voltage is too high. E02 means the grid is not available. E07 means the inverter is overheating. E12 means a panel cable is loose or damaged.
+
+Warranty. The panels carry a 25 year performance warranty and the inverter a 5 year warranty. Damage caused by lightning or wrong installation is not covered.

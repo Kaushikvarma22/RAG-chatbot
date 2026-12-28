@@ -15,6 +15,8 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b-instruct")
 APP_PASSWORD = os.getenv("APP_PASSWORD", "").strip()  # ignore stray spaces or new lines
 # Reading images needs a lot of memory, so small servers switch it off.
 ENABLE_OCR = os.getenv("ENABLE_OCR", "true").lower() == "true"
+# A public demo: no password, sample documents only, no uploads.
+DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() == "true"
 # Render sets this variable by itself.
 ON_SERVER = bool(os.getenv("RENDER"))
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
