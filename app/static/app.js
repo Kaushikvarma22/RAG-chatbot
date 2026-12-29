@@ -131,7 +131,7 @@ async function openChat(id) {
   if (!history.length) return showWelcome();
   for (const message of history) {
     if (message.role === "user") addUser(message.text);
-    else finishBot(addBot(), message.text, message.sources);
+    else finishBot(addBot(), message.text);
   }
   scrollDown();
 }
@@ -211,33 +211,8 @@ function setText(node, text) {
     i % 2 ? element("strong", "", part) : document.createTextNode(part)));
 }
 
-function finishBot(bot, answer, sources, cached) {
+function finishBot(bot, answer) {
   setText(bot.text, answer);
-  const tools = element("div", "tools");
-  const excerpt = element("div", "excerpt");
-  excerpt.hidden = true;
-
-  // One button per document; it shows every passage used from that file.
-  for (const name of new Set(sources.map((source) => source.name))) {
-    const passages = [...new Set(sources.filter((s) => s.name === name).map((s) => s.text))];
-    const pill = element("button", "pill", current === "all" ? "📄 " + name : "📄 Source");
-    pill.title = "Show where this came from";
-    pill.onclick = () => {
-      excerpt.hidden = !excerpt.hidden && excerpt.dataset.key === name;
-      excerpt.dataset.key = name;
-      excerpt.replaceChildren(...passages.map((text) => {
-        const passage = element("p");
-        highlight(passage, text, answer);
-        return passage;
-      }));
-    };
-    tools.append(pill);
-  }
-  const copy = element("button", "pill", "Copy");
-  copy.onclick = () => navigator.clipboard.writeText(answer).then(() => (copy.textContent = "Copied ✓"));
-  tools.append(copy);
-  if (cached) tools.append(element("span", "note", "⚡ saved answer"));
-  bot.body.append(tools, excerpt);
 }
 
 // ---------- Document viewer ----------
@@ -320,23 +295,6 @@ $("viewer-copy").onclick = () => navigator.clipboard.writeText(opened.pages.join
   $("viewer-copy").textContent = "Copied ✓";
   setTimeout(() => ($("viewer-copy").textContent = "Copy text"), 1500);
 });
-
-// ---------- Highlighting ----------
-
-const COMMON = new Set("the and for are was were with that this from his her its has have had you your not but which".split(" "));
-const keyWords = (text) => new Set(
-  (text.toLowerCase().match(/[a-z0-9]+(\.[0-9]+)?/g) || []).filter((w) => w.length > 2 && !COMMON.has(w)));
-
-// Marks the sentences of a passage that share the most words with the answer.
-function highlight(node, passage, answer) {
-  const wanted = keyWords(answer);
-  const sentences = passage.split(/(?<=[.!?])\s+|(?=[•▪●])/);
-  const scores = sentences.map((s) => [...keyWords(s)].filter((w) => wanted.has(w)).length);
-  const best = Math.max(...scores);
-  const needed = Math.max(Math.min(2, wanted.size), Math.ceil(best / 2));
-  node.replaceChildren(...sentences.flatMap((sentence, i) =>
-    [scores[i] >= needed ? element("mark", "", sentence) : document.createTextNode(sentence), " "]));
-}
 
 // ---------- Research papers ----------
 
@@ -446,7 +404,7 @@ async function ask(text) {
           if (written) setText(bot.text, written);
         } else {
           finished = true;
-          finishBot(bot, event.answer, event.sources, event.cached);
+          finishBot(bot, event.answer);
         }
         if (atBottom) scrollDown();
       }

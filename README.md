@@ -3,7 +3,7 @@
 **[Try the live demo](https://rag-chatbot-knve.onrender.com)**: use the sample documents or upload your own, no sign-in needed. The free server may take about a minute to wake up.
 
 Ask questions about PDFs, Word files, images and research papers, and get answers **only from those
-files**, with the source passage shown. If the answer is not there, it says so.
+files**, using only what they contain. If the answer is not there, it says so.
 
 **Python · FastAPI · ChromaDB · FastEmbed · SQLite · Ollama / Groq · Docker · Render**
 
@@ -12,7 +12,7 @@ files**, with the source passage shown. If the answer is not there, it says so.
 ## Highlights
 
 - **Hybrid search:** meaning (vector embeddings) and exact words (BM25), merged with reciprocal rank fusion
-- **Grounded answers:** cited sources, highlighted sentences, and refusal when nothing relevant is found
+- **Grounded answers:** answers from your files only, with refusal when nothing relevant is found
 - **Many inputs:** PDF, DOCX, TXT, Markdown, images and scanned PDFs (OCR), and arXiv papers
 - **Chat experience:** a saved chat per document, follow-up questions, streaming replies, light and dark themes
 - **Local or cloud model:** Ollama keeps data on your computer; Groq is used for deployment
@@ -20,9 +20,9 @@ files**, with the source passage shown. If the answer is not there, it says so.
 
 ## Screenshots
 
-| Source passage behind an answer | arXiv paper search |
-|---|---|
-| ![Answer with its source passage](docs/sources.png) | ![Searching arXiv](docs/arxiv.png) |
+| arXiv paper search |
+|---|
+| ![Searching arXiv](docs/arxiv.png) |
 
 ## Architecture
 
@@ -49,7 +49,7 @@ flowchart LR
 2. **Embedding:** each piece is embedded once with `BAAI/bge-small-en-v1.5`; identical files are detected by hash.
 3. **Retrieval:** vector and keyword rankings are merged, limited to the documents of the current chat.
 4. **Generation:** the model receives only the retrieved excerpts. Detailed questions on short documents use the whole document.
-5. **Citations:** source numbers are turned into a source button that shows the matching passage.
+5. **Citations:** the model's source numbers are removed from the text and returned by the API as sources.
 
 ## Accuracy
 
@@ -146,5 +146,5 @@ docs/            Screenshots
 
 - OCR reads text in pictures; it does not describe photos, and handwriting may be misread.
 - Long documents are answered from the most relevant parts, so points can be missed.
-- A small model can make mistakes: check the cited source.
+- A small model can make mistakes: check important answers against the document.
 - One shared password, no user accounts. Next: per-user logins, permanent storage and a re-ranking step.
