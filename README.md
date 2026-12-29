@@ -26,24 +26,30 @@ files**, using only what they contain. If the answer is not there, it says so.
 
 ## Architecture
 
+### 1. Adding a document
+
 ```mermaid
-flowchart LR
-    subgraph Indexing
-        A[File or arXiv paper] --> B[Extract text / OCR]
-        B --> C[Overlapping chunks]
-        C --> D[Embeddings]
-        D --> E[(ChromaDB)]
-    end
-    subgraph Answering
-        Q[Question] --> K{Saved answer?}
-        K -- yes --> R[Reply]
-        K -- no --> H[Hybrid search]
-        E --> H
-        H --> L[LLM with strict prompt]
-        L --> R
-        R --> S[(SQLite history)]
-    end
+flowchart TD
+    A["Upload a file or pick an arXiv paper"] --> B["Read the text<br/>(images and scans are read with OCR)"]
+    B --> C["Split the text into overlapping chunks"]
+    C --> D["Turn each chunk into an embedding"]
+    D --> E[("Store in ChromaDB")]
 ```
+
+### 2. Asking a question
+
+```mermaid
+flowchart TD
+    Q["You ask a question"] --> K{"Already answered before?"}
+    K -- Yes --> S["Show the saved answer"]
+    K -- No --> H["Find the relevant text<br/>(meaning and keyword search)"]
+    H --> F{"Anything relevant?"}
+    F -- No --> N["Say it is not in your documents"]
+    F -- Yes --> L["The model answers using only that text"]
+    L --> R["Show the answer and save it in SQLite"]
+```
+
+### How each part works
 
 1. **Chunking:** text is split into pieces of about 1,000 characters with a 150 character overlap.
 2. **Embedding:** each piece is embedded once with `BAAI/bge-small-en-v1.5`; identical files are detected by hash.
