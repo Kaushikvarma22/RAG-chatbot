@@ -76,7 +76,7 @@ This is a basic fact check on clean text, not a general benchmark. Details and t
 |---|---|
 | Answers were slow because the model wrote hidden "thinking" text first | Switched to the instruct version of the model |
 | Vector search alone can miss exact names and codes | Added BM25 keyword ranking |
-| OCR of a large image peaked near 900 MB, too much for a free server | OCR is switched off there with a setting |
+| OCR of a large image peaked near 900 MB, too much for a free server | Local OCR is switched off there and a Groq vision model reads images instead |
 | The model left stray citation marks in answers | Citations are parsed and removed in code |
 
 ## Run it locally
@@ -127,7 +127,7 @@ documents, uploads and chats visible only to the browser that made them, uploads
 about two hours, and shared request limits. Online, images and scanned pages are read by a Groq
 vision model, because the free server is too small to run OCR.
 
-On the free plan image reading is off, the app sleeps when idle, and uploaded files and chats are
+On the free plan the app sleeps when idle, and uploaded files and chats are
 lost on restart.
 
 ## Project structure
