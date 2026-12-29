@@ -57,6 +57,14 @@ async def run_demo(request, call_next):
 
 
 @app.middleware("http")
+async def check_for_updates(request, call_next):
+    """Tells browsers to ask for a newer page before reusing a saved copy."""
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+@app.middleware("http")
 async def require_password(request, call_next):
     """Runs before every request. "/health" stays open so the server can be checked."""
     if request.url.path != "/health":
