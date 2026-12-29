@@ -70,7 +70,7 @@ function drawSidebar() {
     item.title = chat.name;
     item.append(element("span", "tile " + chat.color, chat.icon), element("span", "name", chat.name));
     item.onclick = () => openChat(chat.id);
-    if (chat.id !== "all" && !demo) {
+    if (chat.id !== "all" && chat.mine) {
       const remove = element("button", "remove", "🗑");
       remove.title = "Delete document and its chat";
       remove.onclick = async (event) => {
@@ -143,7 +143,7 @@ function showWelcome() {
     button.onclick = action;
     suggestions.append(button);
   };
-  if (demo && current === "all") {
+  if (demo && current === "all" && !documents.some((d) => d.mine)) {
     for (const [icon, color, text] of SAMPLES) card(icon, color, text, () => ask(text));
   } else if (documents.length) {
     card("✨", "violet", "Summarise this document", () => ask("Summarise this document"));
@@ -386,10 +386,6 @@ question.oninput = () => {
 // ---------- Uploading ----------
 
 async function upload(files) {
-  if (demo) {
-    $("status").textContent = "Uploading is switched off in the public demo.";
-    return;
-  }
   const problems = [];
   let last = null;
   for (const file of files) {
@@ -434,7 +430,7 @@ addEventListener("keydown", (event) => event.key === "Escape" && showMenu(false)
 let dragDepth = 0;
 const hasFiles = (event) => event.dataTransfer.types.includes("Files");
 addEventListener("dragenter", (event) => {
-  if (!demo && hasFiles(event) && ++dragDepth) $("drop-screen").hidden = false;
+  if (hasFiles(event) && ++dragDepth) $("drop-screen").hidden = false;
 });
 addEventListener("dragleave", (event) => {
   if (hasFiles(event) && --dragDepth <= 0) $("drop-screen").hidden = true;
@@ -481,8 +477,7 @@ api("/health")
   .then((info) => {
     demo = info.demo;
     if (!demo) return;
-    document.body.classList.add("demo");
-    $("note").textContent = "Public demo with made-up sample documents. Uploading is switched off.";
+    $("note").textContent = "Public demo: try the samples or add your own. Files are processed by Groq, so do not upload private ones.";
   })
   .then(loadDocuments)
   .then(() => openChat(current))

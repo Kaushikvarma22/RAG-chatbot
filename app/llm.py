@@ -2,7 +2,10 @@
 
 Replies are "streamed": we get them piece by piece while they are being written.
 """
+import base64
+import io
 import json
+import re
 
 import httpx
 
@@ -86,3 +89,37 @@ def _stream_groq(messages):
                     yield choices[0].get("delta", {}).get("content") or ""
     except httpx.HTTPError:
         raise LLMError("Could not reach Groq. Check your internet connection.")
+
+
+def read_image_with_groq(picture):
+    """Asks a Groq vision model to copy out the text of a picture (a PIL image)."""
+    picture.thumbnail((1600, 1600))  # smaller pictures upload faster
+    buffer = io.BytesIO()
+    picture.convert("RGB").save(buffer, "JPEG", quality=85)
+    url = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode()
+    body = {
+        "model": config.GROQ_VISION_MODEL,
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": "Copy out all the text in this image exactly. Output only that text. "
+                                     "If there is no text, describe the image in a few sentences."},
+            {"type": "image_url", "image_url": {"url": url}},
+        ]}],
+        "temperature": 0,
+        "reasoning_effort": "none",
+        "max_completion_tokens": 2000,
+    }
+    try:
+        response = httpx.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {config.GROQ_API_KEY}"},
+            json=body,
+            timeout=60,
+        )
+    except httpx.HTTPError:
+        raise LLMError("Could not reach Groq to read the image.")
+    if response.status_code == 429:
+        raise LLMError("The free Groq limit is reached. Wait a minute and try again.")
+    if response.status_code >= 400:
+        raise LLMError(f"Groq could not read the image ({response.status_code}).")
+    text = response.json()["choices"][0]["message"]["content"] or ""
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()

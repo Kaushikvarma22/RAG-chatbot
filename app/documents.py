@@ -21,6 +21,17 @@ CHUNK_SIZE = 1000  # characters in one chunk
 OVERLAP = 150      # characters repeated between neighbouring chunks
 
 
+def image_reader():
+    """OCR on this computer if allowed, otherwise Groq if it is in use."""
+    if config.ENABLE_OCR:
+        from app import ocr  # loaded only when needed, to save memory
+        return ocr
+    if config.LLM_PROVIDER == "groq" and config.GROQ_API_KEY:
+        from app import vision
+        return vision
+    return None
+
+
 def extract_pages(filename, data):
     """Returns the text of each page. Only PDFs have real page numbers."""
     suffix = Path(filename).suffix.lower()
@@ -31,18 +42,18 @@ def extract_pages(filename, data):
         pages = [page.extract_text() or "" for page in reader.pages]
         # Pages with almost no text are probably scans, so read them with OCR.
         scanned = [number for number, text in enumerate(pages) if len(text.strip()) < 20]
-        if scanned and config.ENABLE_OCR:
+        reader_module = image_reader() if scanned else None
+        if reader_module:
             if len(scanned) > MAX_OCR_PAGES:
                 raise ValueError(f"The PDF has more than {MAX_OCR_PAGES} scanned pages.")
-            from app import ocr  # loaded only when needed, to save memory
-            for number, text in ocr.read_pdf_pages(data, scanned).items():
+            for number, text in reader_module.read_pdf_pages(data, scanned).items():
                 pages[number] = max(pages[number], text, key=len)
         return pages
     if suffix in IMAGE_TYPES:
-        if not config.ENABLE_OCR:
+        reader_module = image_reader()
+        if not reader_module:
             raise ValueError("Image reading is switched off on this server.")
-        from app import ocr
-        return [ocr.read_image(data)]
+        return [reader_module.read_image(data)]
     if suffix == ".docx":
         doc = Document(io.BytesIO(data))
         lines = [p.text for p in doc.paragraphs]
@@ -89,7 +100,7 @@ def list_documents():
     return documents
 
 
-def add_document(filename, data):
+def add_document(filename, data, owner=None):
     """Checks a file, splits it into chunks and saves it."""
     if Path(filename).suffix.lower() not in ALLOWED_TYPES:
         raise ValueError("Only PDF, DOCX, TXT, MD and image files are supported.")
@@ -97,7 +108,8 @@ def add_document(filename, data):
         raise ValueError("The file is larger than 10 MB.")
 
     # A hash is a fingerprint: the same file always gives the same value.
-    document_id = hashlib.sha256(data).hexdigest()[:12]
+    # In the public demo the owner is mixed in, so visitors never share an upload.
+    document_id = hashlib.sha256((owner or "").encode() + data).hexdigest()[:12]
     path = DATA_DIR / f"{document_id}.json"
     if path.exists():
         record = json.loads(path.read_text(encoding="utf-8"))
@@ -108,7 +120,7 @@ def add_document(filename, data):
             "duplicate": True,
         }
 
-    if len(list_documents()) >= MAX_DOCUMENTS:
+    if sum(doc.get("owner") == owner for doc in list_documents()) >= MAX_DOCUMENTS:
         raise ValueError(f"You already have {MAX_DOCUMENTS} documents. Delete one first.")
 
     try:
@@ -127,6 +139,8 @@ def add_document(filename, data):
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     record = {"id": document_id, "name": filename, "chunks": chunks}
+    if owner:
+        record["owner"] = owner
     path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
     return {"id": document_id, "name": filename, "chunk_count": len(chunks), "duplicate": False}
 

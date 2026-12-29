@@ -1,4 +1,4 @@
-"""Public demo mode: sample documents only, no password, limited requests."""
+"""Public demo mode: no password, private uploads for each visitor, limited requests."""
 import re
 import secrets
 import time
@@ -8,10 +8,11 @@ from app import config, documents, search
 
 SAMPLES_DIR = config.PROJECT_DIR / "samples"
 
-# Limits for everyone together, to protect the free model quota.
-PER_MINUTE = 10
-PER_DAY = 200
-recent = deque()  # the time of each question asked in the last 24 hours
+# Limits for everyone together, to protect the free server and model quota.
+LIMITS = {"question": (10, 200), "upload": (5, 50)}  # (per minute, per day)
+recent = {kind: deque() for kind in LIMITS}  # times of the last 24 hours
+KEEP_SECONDS = 2 * 3600  # visitor uploads are removed after this
+MAX_UPLOADS = 20         # kept at once, for all visitors together
 
 
 def load_samples():
@@ -21,25 +22,35 @@ def load_samples():
         search.index_document(result["id"])
 
 
-def is_blocked(method, path):
-    """Visitors may read and ask, but not add or delete documents."""
-    if path == "/upload" or path.startswith("/arxiv"):
-        return True
-    return method == "DELETE" and path.startswith("/documents")
+def remove_old_uploads():
+    uploads = [documents.DATA_DIR / f"{doc['id']}.json"
+               for doc in documents.list_documents() if doc.get("owner")]
+    uploads.sort(key=lambda path: path.stat().st_mtime, reverse=True)  # newest first
+    for number, path in enumerate(uploads):
+        if number >= MAX_UPLOADS - 1 or time.time() - path.stat().st_mtime > KEEP_SECONDS:
+            documents.delete_document(path.stem)
+            search.remove_document(path.stem)
 
 
-def is_question(method, path):
-    return method == "POST" and (path == "/ask" or (path.startswith("/chats/") and path.endswith("/ask")))
+def kind_of(method, path):
+    """Which limit a request counts towards, if any."""
+    if method == "POST" and (path == "/ask" or (path.startswith("/chats/") and path.endswith("/ask"))):
+        return "question"
+    if (method == "POST" and path in ("/upload", "/arxiv/add")) or path == "/arxiv":
+        return "upload"
+    return None
 
 
-def over_limit():
-    """Counts this question. Returns True if too many were asked."""
+def over_limit(kind):
+    """Counts this request. Returns True if there were too many."""
+    per_minute, per_day = LIMITS[kind]
+    times = recent[kind]
     now = time.time()
-    while recent and now - recent[0] > 24 * 3600:
-        recent.popleft()
-    if len(recent) >= PER_DAY or sum(now - t < 60 for t in recent) >= PER_MINUTE:
+    while times and now - times[0] > 24 * 3600:
+        times.popleft()
+    if len(times) >= per_day or sum(now - t < 60 for t in times) >= per_minute:
         return True
-    recent.append(now)
+    times.append(now)
     return False
 
 

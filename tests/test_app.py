@@ -119,23 +119,28 @@ def test_each_document_has_its_own_chat(client):
 def test_public_demo(client, monkeypatch):
     monkeypatch.setattr(config, "DEMO_MODE", True)
     monkeypatch.setattr(config, "APP_PASSWORD", "secret")
-    demo.recent.clear()
+    for times in demo.recent.values():
+        times.clear()
     demo.load_samples()
+    sample = client.get("/documents").json()[0]["id"]  # no password needed
 
-    # No password needed, but nothing can be added or deleted.
-    documents_list = client.get("/documents").json()
-    assert len(documents_list) == 3
-    assert client.post("/upload", files={"file": ("a.txt", b"hello")}).status_code == 403
-    assert client.delete("/documents/" + documents_list[0]["id"]).status_code == 403
-    assert client.get("/arxiv?query=rag").status_code == 403
+    # A visitor can upload, and sees that file next to the samples.
+    mine = client.post("/upload", files={"file": ("a.txt", b"The code is 42.")}).json()["id"]
+    assert len(client.get("/documents").json()) == 4
+    assert client.delete("/documents/" + sample).status_code == 403
+    client.post(f"/chats/{mine}/ask", json={"question": "code?"})
+    assert len(client.get(f"/chats/{mine}/messages").json()) == 2
 
-    # Each browser sees only its own chat.
-    client.post("/chats/all/ask", json={"question": "gym fee?", "document_ids": [documents_list[0]["id"]]})
-    assert len(client.get("/chats/all/messages").json()) == 2
+    # Another browser cannot see, read, ask about or delete it.
     client.cookies.clear()
-    assert client.get("/chats/all/messages").json() == []
+    assert len(client.get("/documents").json()) == 3
+    assert client.get(f"/documents/{mine}/chunks").status_code == 404
+    assert client.get(f"/chats/{mine}/messages").status_code == 404
+    assert client.post("/ask", json={"question": "code?", "document_ids": [mine]}).status_code == 404
+    assert client.delete("/documents/" + mine).status_code == 404
 
     # Too many questions are refused.
-    demo.recent.extend([time.time()] * demo.PER_MINUTE)
-    assert client.post("/ask", json={"question": "x", "document_ids": ["x"]}).status_code == 429
-    demo.recent.clear()
+    demo.recent["question"].extend([time.time()] * 10)
+    assert client.post("/ask", json={"question": "x", "document_ids": [sample]}).status_code == 429
+    for times in demo.recent.values():
+        times.clear()

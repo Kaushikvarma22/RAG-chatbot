@@ -46,9 +46,8 @@ def password_ok(header):
 async def run_demo(request, call_next):
     """The rules for visitors of the public demo."""
     method, path = request.method, request.url.path
-    if demo.is_blocked(method, path):
-        return JSONResponse({"detail": "This is switched off in the public demo."}, status_code=403)
-    if demo.is_question(method, path) and demo.over_limit():
+    kind = demo.kind_of(method, path)
+    if kind and demo.over_limit(kind):
         return JSONResponse(
             {"detail": "The demo is busy. Please try again in a minute or later."}, status_code=429)
     request.state.visitor = demo.visitor_id(request.cookies.get("visitor"))
@@ -95,15 +94,22 @@ def health():
 
 # "post" means the visitor is sending something to the app, here a file.
 @app.post("/upload")
-def upload(file: UploadFile):
+def upload(file: UploadFile, request: Request):
     # Read at most one byte over the limit, enough to know the file is too big.
     data = file.file.read(documents.MAX_BYTES + 1)
-    return save_document(file.filename, data)
+    return save_document(file.filename, data, request)
 
 
-def save_document(filename, data):
+def owner_of(request):
+    """In the demo, uploads belong to the visitor. Otherwise nobody owns them."""
+    return request.state.visitor if config.DEMO_MODE else None
+
+
+def save_document(filename, data, request):
+    if config.DEMO_MODE:
+        demo.remove_old_uploads()
     try:
-        result = documents.add_document(filename, data)
+        result = documents.add_document(filename, data, owner_of(request))
     except ValueError as error:
         # 400 means "there is a problem with what you sent".
         raise HTTPException(status_code=400, detail=str(error))
@@ -126,7 +132,7 @@ class Paper(BaseModel):
 
 
 @app.post("/arxiv/add")
-def add_paper(paper: Paper):
+def add_paper(paper: Paper, request: Request):
     """Downloads a paper and adds it like an uploaded file."""
     try:
         data = arxiv.download_pdf(paper.id)
@@ -134,19 +140,25 @@ def add_paper(paper: Paper):
         raise HTTPException(status_code=502, detail=str(error))
     # Remove characters that are not allowed in file names.
     name = " ".join("".join(c for c in paper.title if c not in '\\/:*?"<>|').split())[:100]
-    return save_document(f"{name}.pdf", data)
+    return save_document(f"{name}.pdf", data, request)
 
 
 @app.get("/search")
-def find(question: str = Query(min_length=1), document_ids: list[str] = Query()):
+def find(request: Request, question: str = Query(min_length=1), document_ids: list[str] = Query()):
     """Finds the chunks that best match a question, in the chosen documents."""
-    check_documents(document_ids)
+    check_documents(document_ids, request)
     return search.search(question, document_ids)
 
 
-def check_documents(document_ids):
+def can_see(record, request):
+    """Sample files are for everyone; an upload only for the visitor who made it."""
+    return not config.DEMO_MODE or record.get("owner") in (None, request.state.visitor)
+
+
+def check_documents(document_ids, request):
     for document_id in document_ids:
-        if documents.get_document(document_id) is None:
+        record = documents.get_document(document_id)
+        if record is None or not can_see(record, request):
             raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
 
 
@@ -157,9 +169,9 @@ class Question(BaseModel):
 
 
 @app.post("/ask")
-def ask(body: Question):
+def ask(body: Question, request: Request):
     """Answers a question using only the chosen documents."""
-    check_documents(body.document_ids)
+    check_documents(body.document_ids, request)
     try:
         return answer.answer_question(body.question, body.document_ids)
     except llm.LLMError as error:
@@ -168,25 +180,29 @@ def ask(body: Question):
 
 
 @app.get("/documents")
-def show_documents():
-    return documents.list_documents()
+def show_documents(request: Request):
+    visible = [doc for doc in documents.list_documents() if can_see(doc, request)]
+    for doc in visible:
+        owner = doc.pop("owner", None)  # never send visitor names to the browser
+        doc["mine"] = not config.DEMO_MODE or owner is not None
+    return visible
 
 
 @app.get("/documents/{document_id}/chunks")
-def show_chunks(document_id: str):
+def show_chunks(document_id: str, request: Request):
     """Lets you see how a document was split."""
-    record = documents.get_document(document_id)
-    if record is None:
-        raise HTTPException(status_code=404, detail="Document not found.")
-    return record["chunks"]
+    check_documents([document_id], request)
+    return documents.get_document(document_id)["chunks"]
 
 
 @app.delete("/documents/{document_id}")
-def remove_document(document_id: str):
-    if not documents.delete_document(document_id):
-        raise HTTPException(status_code=404, detail="Document not found.")
+def remove_document(document_id: str, request: Request):
+    check_documents([document_id], request)
+    if config.DEMO_MODE and not documents.get_document(document_id).get("owner"):
+        raise HTTPException(status_code=403, detail="Sample documents cannot be deleted.")
+    documents.delete_document(document_id)
     search.remove_document(document_id)
-    history.clear_chat(document_id)
+    history.clear_chat(history_key(request, document_id))
     history.clear_cache()
     return {"deleted": document_id}
 
@@ -197,20 +213,20 @@ def history_key(request, chat_id):
 
 
 # Each document has its own chat, named by its id. "all" is the shared chat.
-def check_chat(chat_id):
+def check_chat(chat_id, request):
     if chat_id != "all":
-        check_documents([chat_id])
+        check_documents([chat_id], request)
 
 
 @app.get("/chats/{chat_id}/messages")
 def show_messages(chat_id: str, request: Request):
-    check_chat(chat_id)
+    check_chat(chat_id, request)
     return history.get_messages(history_key(request, chat_id))
 
 
 @app.delete("/chats/{chat_id}/messages")
 def clear_messages(chat_id: str, request: Request):
-    check_chat(chat_id)
+    check_chat(chat_id, request)
     history.clear_chat(history_key(request, chat_id))
     if not config.DEMO_MODE:  # visitors should not wipe the shared saved answers
         history.clear_cache()
@@ -225,12 +241,12 @@ class ChatQuestion(BaseModel):
 @app.post("/chats/{chat_id}/ask")
 def chat(chat_id: str, body: ChatQuestion, request: Request):
     """Answers inside a chat, sending the reply piece by piece."""
-    check_chat(chat_id)
+    check_chat(chat_id, request)
     # A document's chat only ever searches that document.
     ids = body.document_ids if chat_id == "all" else [chat_id]
     if not ids:
         raise HTTPException(status_code=400, detail="Choose at least one document.")
-    check_documents(ids)
+    check_documents(ids, request)
     key = history_key(request, chat_id)
     messages = history.get_messages(key)
     previous = (messages[-2]["text"], messages[-1]["text"]) if len(messages) >= 2 else None

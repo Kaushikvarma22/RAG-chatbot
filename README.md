@@ -1,6 +1,6 @@
 # DocChat: a RAG chatbot for your documents
 
-**[Try the live demo](https://rag-chatbot-knve.onrender.com)** with sample documents, no sign-in needed. The free server may take about a minute to wake up.
+**[Try the live demo](https://rag-chatbot-knve.onrender.com)**: use the sample documents or upload your own, no sign-in needed. The free server may take about a minute to wake up.
 
 Ask questions about PDFs, Word files, images and research papers, and get answers **only from those
 files**, with the source page and passage shown. If the answer is not there, it says so.
@@ -116,8 +116,10 @@ the real model and downloads the paper from arXiv.
 ## Deployment
 
 `Dockerfile` and `render.yaml` are included. In Render choose **New → Blueprint**, pick the
-repository and enter `GROQ_API_KEY` and `APP_PASSWORD`. With `DEMO_MODE=true` (set in `render.yaml`) the site is a public demo: no password, made-up
-sample documents, private chats per browser, no uploads and a shared request limit.
+repository and enter `GROQ_API_KEY` and `APP_PASSWORD`. With `DEMO_MODE=true` (set in `render.yaml`) the site is a public demo: no password, sample
+documents, uploads and chats visible only to the browser that made them, uploads removed after
+about two hours, and shared request limits. Online, images and scanned pages are read by a Groq
+vision model, because the free server is too small to run OCR.
 
 On the free plan image reading is off, the app sleeps when idle, and uploaded files and chats are
 lost on restart.

@@ -208,6 +208,3 @@ dialog::backdrop { background: #0007; }
   #menu { display: block; }
   #colors, #clear { display: none; }
 }
-
-/* Public demo: hide everything that adds documents. */
-.demo .upload, .demo #open-arxiv, .demo #plus, .demo #menu-box, .demo #sidebar > .hint { display: none; }
