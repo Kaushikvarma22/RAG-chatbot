@@ -65,7 +65,7 @@ function drawSidebar() {
     chats.push({ ...doc, icon, color });
   }
 
-  $("chats").replaceChildren(...chats.map((chat) => {
+  const makeItem = (chat) => {
     const item = element("li", chat.id === current ? "active" : "");
     item.title = chat.name;
     item.append(element("span", "tile " + chat.color, chat.icon), element("span", "name", chat.name));
@@ -87,7 +87,19 @@ function drawSidebar() {
       item.append(remove);
     }
     return item;
-  }));
+  };
+
+  if (!demo) return $("chats").replaceChildren(...chats.map(makeItem));
+  // On the public demo, keep the visitor's files apart from the samples.
+  const [all, ...files] = chats;
+  const mine = files.filter((file) => file.mine).map(makeItem);
+  $("chats").replaceChildren(
+    makeItem(all),
+    element("li", "heading", "Your documents"),
+    ...(mine.length ? mine : [element("li", "empty", "Nothing uploaded yet")]),
+    element("li", "heading", "Sample documents"),
+    ...files.filter((file) => !file.mine).map(makeItem),
+  );
 }
 
 // ---------- Chat area ----------
@@ -477,6 +489,8 @@ api("/health")
   .then((info) => {
     demo = info.demo;
     if (!demo) return;
+    document.querySelector("#sidebar .section").hidden = true;
+    $("upload-label").textContent = "＋ Upload your own documents";
     $("note").textContent = "Public demo: try the samples or add your own. Files are processed by Groq, so do not upload private ones.";
   })
   .then(loadDocuments)

@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DocChat</title>
-  <link rel="stylesheet" href="/static/style.css?v=2">
+  <link rel="stylesheet" href="/static/style.css?v=3">
 </head>
 <body>
   <aside id="sidebar">
     <div class="brand"><span class="logo">✦</span> DocChat</div>
     <label class="upload" id="drop">
-      <strong>＋ Upload documents</strong>
+      <strong id="upload-label">＋ Upload documents</strong>
       <small>or drop files here</small>
       <input id="file" type="file" accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp,.bmp" multiple hidden>
     </label>
@@ -69,6 +69,6 @@
   </dialog>
   <div id="status" role="status"></div>
   <div id="drop-screen" hidden><div>📥<strong>Drop to upload</strong></div></div>
-  <script src="/static/app.js?v=2"></script>
+  <script src="/static/app.js?v=3"></script>
 </body>
 </html>
