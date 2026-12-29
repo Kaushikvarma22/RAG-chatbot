@@ -12,9 +12,9 @@ let demo = false;            // true on the public demo
 
 // Questions the sample documents can answer.
 const SAMPLES = [
-  ["🏋️", "violet", "How much is the yearly gym plan?"],
-  ["📚", "pink", "What is the late fine at the library?"],
-  ["☀️", "green", "What does error E07 mean on the solar inverter?"],
+  ["file", "violet", "How much is the yearly gym plan?"],
+  ["file", "pink", "What is the late fine at the library?"],
+  ["file", "green", "What does error E07 mean on the solar inverter?"],
 ];
 
 // textContent (not innerHTML) keeps text from files from running as code.
@@ -23,6 +23,23 @@ function element(tag, className, text) {
   node.className = className || "";
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+// One of the line drawings defined at the top of index.html.
+function icon(name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "ic");
+  const use = document.createElementNS(ns, "use");
+  use.setAttribute("href", "#i-" + name);
+  svg.append(use);
+  return svg;
+}
+
+function tile(name, color) {
+  const box = element("span", "tile " + color);
+  box.append(icon(name));
+  return box;
 }
 
 async function request(url, options) {
@@ -52,14 +69,14 @@ async function loadDocuments() {
 
 // An icon and a colour for each kind of file.
 function fileStyle(name) {
-  if (/\.(png|jpe?g|webp|bmp)$/i.test(name)) return ["🖼️", "pink"];
-  if (/\.pdf$/i.test(name)) return ["📕", "red"];
-  if (/\.docx$/i.test(name)) return ["📘", "blue"];
-  return ["📝", "green"];
+  if (/\.(png|jpe?g|webp|bmp)$/i.test(name)) return ["image", "pink"];
+  if (/\.pdf$/i.test(name)) return ["file", "red"];
+  if (/\.docx$/i.test(name)) return ["file", "blue"];
+  return ["file", "green"];
 }
 
 function drawSidebar() {
-  const chats = [{ id: "all", name: "All documents", icon: "🗂️", color: "amber" }];
+  const chats = [{ id: "all", name: "All documents", icon: "stack", color: "amber" }];
   for (const doc of documents) {
     const [icon, color] = fileStyle(doc.name);
     chats.push({ ...doc, icon, color });
@@ -68,10 +85,11 @@ function drawSidebar() {
   const makeItem = (chat) => {
     const item = element("li", chat.id === current ? "active" : "");
     item.title = chat.name;
-    item.append(element("span", "tile " + chat.color, chat.icon), element("span", "name", chat.name));
+    item.append(tile(chat.icon, chat.color), element("span", "name", chat.name));
     item.onclick = () => openChat(chat.id);
     if (chat.id !== "all") {
-      const view = element("button", "view", "👁");
+      const view = element("button", "view");
+      view.append(icon("eye"));
       view.title = "Open document";
       view.onclick = (event) => {
         event.stopPropagation();
@@ -80,7 +98,8 @@ function drawSidebar() {
       item.append(view);
     }
     if (chat.id !== "all" && chat.mine) {
-      const remove = element("button", "remove", "🗑");
+      const remove = element("button", "remove");
+      remove.append(icon("trash"));
       remove.title = "Delete document and its chat";
       remove.onclick = async (event) => {
         event.stopPropagation();  // do not also open the chat
@@ -156,29 +175,34 @@ function drawHeader() {
   })));
 }
 
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning!" : hour < 17 ? "Good afternoon!" : "Good evening!";
+}
+
 function showWelcome() {
   const box = element("div", "welcome");
   const suggestions = element("div", "suggestions");
-  const card = (icon, color, text, action) => {
+  const card = (name, color, text, action) => {
     const button = element("button");
-    button.append(element("span", "tile " + color, icon), element("span", "", text));
+    button.append(tile(name, color), element("span", "", text));
     button.onclick = action;
     suggestions.append(button);
   };
   if (demo && current === "all" && !documents.some((d) => d.mine)) {
     for (const [icon, color, text] of SAMPLES) card(icon, color, text, () => ask(text));
   } else if (documents.length) {
-    card("✨", "violet", "Summarise this document", () => ask("Summarise this document"));
-    card("🎯", "pink", "What are the key points?", () => ask("What are the key points?"));
-    card("🪜", "green", "List the important steps", () => ask("List the important steps"));
+    card("file", "violet", "Summarise this document", () => ask("Summarise this document"));
+    card("search", "pink", "What are the key points?", () => ask("What are the key points?"));
+    card("stack", "green", "List the important steps", () => ask("List the important steps"));
   } else {
-    card("🖼️", "pink", "Add an image", () => $("image-input").click());
-    card("📄", "blue", "Add a document", () => $("doc-input").click());
+    card("image", "pink", "Add an image", () => $("image-input").click());
+    card("file", "blue", "Add a document", () => $("doc-input").click());
   }
   box.append(
-    element("div", "avatar", "✦"),
-    element("h1", "", documents.length ? "What would you like to know?" : "Upload a document to begin"),
-    element("p", "", documents.length ? "Pick a suggestion or type your own question." : "Each document gets its own chat."),
+    element("div", "scribble", greeting()),
+    element("h1", "", documents.length ? "What shall we look up?" : "Add something to read"),
+    element("p", "", documents.length ? "Try one of these, or ask in your own words." : "Each document gets its own chat."),
     suggestions,
   );
   messages.replaceChildren(box);
@@ -198,9 +222,11 @@ function addBot() {
   const text = element("div", "text");
   const dots = element("span", "dots");
   dots.append(element("span"), element("span"), element("span"));
-  text.append(dots);
+  text.append(element("span", "thinking", "Flipping through your pages"), dots);
   body.append(text);
-  row.append(element("div", "avatar", "✦"), body);
+  const avatar = element("div", "avatar");
+  avatar.append(icon("logo"));
+  row.append(avatar, body);
   messages.append(row);
   return { row, body, text };
 }
