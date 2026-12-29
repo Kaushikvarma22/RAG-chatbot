@@ -234,3 +234,5 @@ dialog::backdrop { background: #0007; }
 .page-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 #viewer mark.current { outline: 2px solid var(--accent); }
 #chats { overflow-x: hidden; }
+.excerpt p { margin: 0; }
+.excerpt p + p { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }

@@ -217,18 +217,19 @@ function finishBot(bot, answer, sources, cached) {
   const excerpt = element("div", "excerpt");
   excerpt.hidden = true;
 
-  const seen = new Set();
-  for (const source of sources) {
-    const label = "📄 " + (current === "all" ? source.name + " · " : "") + "page " + source.page;
-    const key = label + source.text;
-    if (seen.has(label)) continue;
-    seen.add(label);
-    const pill = element("button", "pill", label);
-    pill.title = "Show the passage";
+  // One button per document; it shows every passage used from that file.
+  for (const name of new Set(sources.map((source) => source.name))) {
+    const passages = [...new Set(sources.filter((s) => s.name === name).map((s) => s.text))];
+    const pill = element("button", "pill", current === "all" ? "📄 " + name : "📄 Source");
+    pill.title = "Show where this came from";
     pill.onclick = () => {
-      excerpt.hidden = !excerpt.hidden && excerpt.dataset.key === key;
-      excerpt.dataset.key = key;
-      highlight(excerpt, source.text, answer);
+      excerpt.hidden = !excerpt.hidden && excerpt.dataset.key === name;
+      excerpt.dataset.key = name;
+      excerpt.replaceChildren(...passages.map((text) => {
+        const passage = element("p");
+        highlight(passage, text, answer);
+        return passage;
+      }));
     };
     tools.append(pill);
   }
