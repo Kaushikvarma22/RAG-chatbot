@@ -90,11 +90,35 @@ def split_text(text, size=CHUNK_SIZE, overlap=OVERLAP):
     return chunks
 
 
+def file_path(document_id, filename):
+    return DATA_DIR / "files" / (document_id + Path(filename).suffix.lower())
+
+
+def join_chunks(chunks):
+    """Rebuilds the text of each page, for documents saved without it."""
+    pages = {}
+    previous = {}  # the chunk before, on the same page
+    for chunk in chunks:
+        words = chunk["text"].split()
+        # split_text starts a chunk with the last words of the one before,
+        # up to OVERLAP characters. Count them the same way and skip them.
+        repeated = length = 0
+        for word in reversed(previous.get(chunk["page"], [])):
+            if length + len(word) + 1 > OVERLAP:
+                break
+            repeated += 1
+            length += len(word) + 1
+        pages.setdefault(chunk["page"], []).extend(words[repeated:])
+        previous[chunk["page"]] = words
+    return [" ".join(pages.get(number, [])) for number in range(1, max(pages, default=0) + 1)]
+
+
 def list_documents():
     """Returns every saved document, without its chunks."""
     documents = []
     for path in sorted(DATA_DIR.glob("*.json")):
         record = json.loads(path.read_text(encoding="utf-8"))
+        record.pop("pages", None)
         record["chunk_count"] = len(record.pop("chunks"))
         documents.append(record)
     return documents
@@ -138,7 +162,11 @@ def add_document(filename, data, owner=None):
         raise ValueError("No readable text found in this file.")
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    record = {"id": document_id, "name": filename, "chunks": chunks}
+    # The full text and the original file are kept, so the document can be opened.
+    original = file_path(document_id, filename)
+    original.parent.mkdir(exist_ok=True)
+    original.write_bytes(data)
+    record = {"id": document_id, "name": filename, "chunks": chunks, "pages": pages}
     if owner:
         record["owner"] = owner
     path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
@@ -155,7 +183,9 @@ def get_document(document_id):
 
 
 def delete_document(document_id):
-    if get_document(document_id) is None:
+    record = get_document(document_id)
+    if record is None:
         return False
+    file_path(document_id, record["name"]).unlink(missing_ok=True)
     (DATA_DIR / f"{document_id}.json").unlink()
     return True

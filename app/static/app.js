@@ -70,6 +70,15 @@ function drawSidebar() {
     item.title = chat.name;
     item.append(element("span", "tile " + chat.color, chat.icon), element("span", "name", chat.name));
     item.onclick = () => openChat(chat.id);
+    if (chat.id !== "all") {
+      const view = element("button", "view", "👁");
+      view.title = "Open document";
+      view.onclick = (event) => {
+        event.stopPropagation();
+        openViewer(chat.id);
+      };
+      item.append(view);
+    }
     if (chat.id !== "all" && chat.mine) {
       const remove = element("button", "remove", "🗑");
       remove.title = "Delete document and its chat";
@@ -130,6 +139,7 @@ async function openChat(id) {
 function drawHeader() {
   const doc = documents.find((d) => d.id === current);
   $("title").textContent = doc ? doc.name : "All documents";
+  $("open-doc").hidden = !doc;
   const on = documents.length - documents.filter((d) => excluded.has(d.id)).length;
   $("subtitle").textContent = doc
     ? "This chat searches only this document"
@@ -228,6 +238,87 @@ function finishBot(bot, answer, sources, cached) {
   if (cached) tools.append(element("span", "note", "⚡ saved answer"));
   bot.body.append(tools, excerpt);
 }
+
+// ---------- Document viewer ----------
+
+const viewer = $("viewer");
+let opened = null;  // the document on screen
+let match = 0;      // which search result is selected
+
+async function openViewer(id) {
+  try {
+    opened = { id, ...(await api("/documents/" + id + "/content")) };
+  } catch (error) {
+    $("status").textContent = error.message;
+    return;
+  }
+  $("sidebar").classList.remove("open");
+  $("viewer-name").textContent = opened.name;
+  $("viewer-search").value = "";
+  $("tab-file").hidden = $("viewer-open").hidden = !opened.has_file;
+  $("viewer-open").href = "/documents/" + id + "/file";
+  if (!viewer.open) viewer.showModal();
+  opened.has_file ? showOriginal() : showText();
+}
+
+function selectTab(name) {
+  $("tab-file").classList.toggle("on", name === "file");
+  $("tab-text").classList.toggle("on", name === "text");
+}
+
+function showOriginal() {
+  selectTab("file");
+  $("viewer-count").textContent = "";
+  const file = element(opened.kind === "pdf" ? "iframe" : "img");
+  file.src = "/documents/" + opened.id + "/file";
+  file.title = file.alt = opened.name;
+  $("viewer-body").replaceChildren(file);
+}
+
+// Shows every page, marking the searched words.
+function showText() {
+  selectTab("text");
+  const wanted = $("viewer-search").value.trim().toLowerCase();
+  $("viewer-body").replaceChildren(...opened.pages.map((text, number) => {
+    const page = element("section");
+    if (opened.pages.length > 1) page.append(element("h3", "", "Page " + (number + 1)));
+    const body = element("div", "page-text");
+    let rest = text || "(No readable text on this page)";
+    let at;
+    while (wanted && (at = rest.toLowerCase().indexOf(wanted)) >= 0) {
+      body.append(rest.slice(0, at), element("mark", "", rest.slice(at, at + wanted.length)));
+      rest = rest.slice(at + wanted.length);
+    }
+    body.append(rest);
+    page.append(body);
+    return page;
+  }));
+  match = 0;
+  showMatch(wanted);
+}
+
+function showMatch(wanted) {
+  const marks = $("viewer-body").querySelectorAll("mark");
+  $("viewer-count").textContent = !wanted ? "" : marks.length ? (match + 1) + " / " + marks.length : "Not found";
+  marks.forEach((mark, i) => mark.classList.toggle("current", i === match));
+  marks[match]?.scrollIntoView({ block: "center" });
+}
+
+$("open-doc").onclick = () => openViewer(current);
+$("close-viewer").onclick = () => viewer.close();
+$("tab-file").onclick = showOriginal;
+$("tab-text").onclick = showText;
+$("viewer-search").oninput = showText;
+$("viewer-search").onkeydown = (event) => {
+  const total = $("viewer-body").querySelectorAll("mark").length;
+  if (event.key !== "Enter" || !total) return;
+  match = (match + (event.shiftKey ? total - 1 : 1)) % total;
+  showMatch(true);
+};
+$("viewer-copy").onclick = () => navigator.clipboard.writeText(opened.pages.join("\n\n")).then(() => {
+  $("viewer-copy").textContent = "Copied ✓";
+  setTimeout(() => ($("viewer-copy").textContent = "Copy text"), 1500);
+});
 
 // ---------- Highlighting ----------
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DocChat</title>
-  <link rel="stylesheet" href="/static/style.css?v=3">
+  <link rel="stylesheet" href="/static/style.css?v=4">
 </head>
 <body>
   <aside id="sidebar">
@@ -27,6 +27,7 @@
         <div id="title">All documents</div>
         <div id="subtitle"></div>
       </div>
+      <button id="open-doc" class="ghost" hidden>👁 View document</button>
       <button id="clear" class="ghost">Clear chat</button>
       <div id="colors" title="Choose a colour">
         <button data-color="violet" title="Violet"></button>
@@ -67,8 +68,24 @@
     <p id="arxiv-status"></p>
     <div id="papers"></div>
   </dialog>
+  <dialog id="viewer">
+    <div class="dialog-head">
+      <strong id="viewer-name"></strong>
+      <button id="close-viewer" class="icon" title="Close">✕</button>
+    </div>
+    <div class="viewer-bar">
+      <button id="tab-file" class="ghost">Original</button>
+      <button id="tab-text" class="ghost">Full text</button>
+      <input id="viewer-search" type="search" placeholder="Search in this document…">
+      <span id="viewer-count"></span>
+      <button id="viewer-copy" class="ghost">Copy text</button>
+      <a id="viewer-open" class="ghost" target="_blank" rel="noopener">Open in new tab</a>
+    </div>
+    <div id="viewer-body"></div>
+  </dialog>
+
   <div id="status" role="status"></div>
   <div id="drop-screen" hidden><div>📥<strong>Drop to upload</strong></div></div>
-  <script src="/static/app.js?v=3"></script>
+  <script src="/static/app.js?v=4"></script>
 </body>
 </html>

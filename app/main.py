@@ -4,6 +4,7 @@ import json
 import secrets
 import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
@@ -201,6 +202,39 @@ def show_chunks(document_id: str, request: Request):
     """Lets you see how a document was split."""
     check_documents([document_id], request)
     return documents.get_document(document_id)["chunks"]
+
+
+# Only these are sent to the browser as files; other types are shown as text.
+VIEWABLE = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg", ".webp": "image/webp", ".bmp": "image/bmp"}
+
+
+@app.get("/documents/{document_id}/content")
+def show_content(document_id: str, request: Request):
+    """Everything needed to open a document on screen."""
+    check_documents([document_id], request)
+    record = documents.get_document(document_id)
+    suffix = Path(record["name"]).suffix.lower()
+    has_file = suffix in VIEWABLE and documents.file_path(document_id, record["name"]).exists()
+    return {
+        "name": record["name"],
+        "kind": "pdf" if suffix == ".pdf" else "image" if suffix in VIEWABLE else "text",
+        "has_file": has_file,
+        "pages": record.get("pages") or documents.join_chunks(record["chunks"]),
+    }
+
+
+@app.get("/documents/{document_id}/file")
+def show_file(document_id: str, request: Request):
+    """The original PDF or image."""
+    check_documents([document_id], request)
+    name = documents.get_document(document_id)["name"]
+    suffix = Path(name).suffix.lower()
+    path = documents.file_path(document_id, name)
+    if suffix not in VIEWABLE or not path.exists():
+        raise HTTPException(status_code=404, detail="The original file is not available.")
+    return FileResponse(path, media_type=VIEWABLE[suffix], filename=name,
+                        content_disposition_type="inline", headers={"X-Content-Type-Options": "nosniff"})
 
 
 @app.delete("/documents/{document_id}")

@@ -144,3 +144,17 @@ def test_public_demo(client, monkeypatch):
     assert client.post("/ask", json={"question": "x", "document_ids": [sample]}).status_code == 429
     for times in demo.recent.values():
         times.clear()
+
+
+def test_open_document(client):
+    text = "First line.\n" + "word " * 600 + "\nLast line."
+    added = client.post("/upload", files={"file": ("notes.txt", text.encode())}).json()["id"]
+    content = client.get(f"/documents/{added}/content").json()
+    assert content["pages"] == [text] and content["kind"] == "text"
+    assert client.get(f"/documents/{added}/file").status_code == 404  # text is not sent as a file
+
+    # Older documents are rebuilt from their chunks without repeating words.
+    record = documents.get_document(added)
+    assert documents.join_chunks(record["chunks"])[0].split() == text.split()
+    client.delete(f"/documents/{added}")
+    assert not documents.file_path(added, "notes.txt").exists()
