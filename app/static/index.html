@@ -6,9 +6,9 @@
   <title>DocChat</title>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Fraunces:opsz,wght@9..144,600&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap">
-  <link rel="stylesheet" href="/static/style.css?v=8">
+  <link rel="stylesheet" href="/static/style.css?v=10">
 </head>
-<body class="locked">
+<body class="checking">
   <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
     <symbol id="i-logo" viewBox="0 0 24 24"><path d="M5 4.5c3-1 5.500-.5 7 1.200 1.700-1.600 4.200-2 7-1.100v14.200c-2.800-.8-5.200-.4-7 1.200-1.700-1.500-4.100-1.900-7-1.100z"/><path d="M12 6v13.500"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3.500h7l4.200 4.300v12.500H7z"/><path d="M14 3.800v4.300h4M9.500 12.300h6M9.500 15.800h4.300"/></symbol>
@@ -19,6 +19,8 @@
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9.500 6.800V4.500h5v2.300M7 7.200l.9 12.500h8.300L17 7.200"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15.500V4.800M7.800 8.800L12 4.500l4.300 4.200M5 15v4.500h14V15"/></symbol>
   </svg>
+  <div id="boot">Loading your documents…</div>
+
   <div id="auth">
     <form id="auth-form" class="auth-card">
       <div class="brand"><span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span> DocChat</div>
@@ -97,6 +99,14 @@
     <p id="arxiv-status"></p>
     <div id="papers"></div>
   </dialog>
+  <dialog id="logout-ask">
+    <strong>Log out?</strong>
+    <p>Are you sure you want to log out?</p>
+    <div class="logout-actions">
+      <button type="button" id="logout-cancel" class="ghost">Cancel</button>
+      <button type="button" id="logout-confirm">Log out</button>
+    </div>
+  </dialog>
   <dialog id="viewer">
     <div class="dialog-head">
       <strong id="viewer-name"></strong>
@@ -115,6 +125,6 @@
 
   <div id="status" role="status"></div>
   <div id="drop-screen" hidden><div><svg class="ic"><use href="#i-upload"/></svg><strong>Drop to upload</strong></div></div>
-  <script src="/static/app.js?v=8"></script>
+  <script src="/static/app.js?v=10"></script>
 </body>
 </html>

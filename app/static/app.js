@@ -566,6 +566,7 @@ document.documentElement.dataset.theme = localStorage.getItem("theme") || "light
 let signingUp = false;
 
 function showAuth(show) {
+  document.body.classList.remove("checking");
   document.body.classList.toggle("locked", show);
   if (show) $("auth-user").focus();
 }
@@ -604,9 +605,17 @@ $("auth-form").onsubmit = async (event) => {
   $("auth-submit").disabled = false;
 };
 
-$("logout").onclick = async () => {
-  await api("/logout", { method: "POST" });
-  location.reload();
+$("logout").onclick = () => $("logout-ask").showModal();
+$("logout-cancel").onclick = () => $("logout-ask").close();
+$("logout-confirm").onclick = async () => {
+  $("logout-confirm").disabled = true;
+  try {
+    await api("/logout", { method: "POST" });
+    location.reload();
+  } catch (error) {
+    $("logout-confirm").disabled = false;
+    $("status").textContent = error.message;
+  }
 };
 
 api("/health")
@@ -624,4 +633,7 @@ api("/health")
       showAuth(true);  // not logged in yet
     }
   })
-  .catch((error) => ($("status").textContent = error.message));
+  .catch((error) => {
+    document.body.classList.remove("checking");
+    $("status").textContent = error.message;
+  });
