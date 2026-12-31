@@ -74,7 +74,7 @@ def remove_citations(reply, count):
         # A mixed group such as "[1, 2027]": keep only the numbers that are not citations.
         return match.group() if len(kept) == len(numbers) else "[" + ", ".join(map(str, kept)) + "]"
 
-    reply = re.sub(r"【(\d+)†[^】]*】", lambda m: "" if int(m.group(1)) <= count else m.group(), reply)
+    reply = re.sub(r"【(\d+)[^】]*】", lambda m: "" if int(m.group(1)) <= count else m.group(), reply)
     reply = CITATIONS.sub(citation, reply)
     return re.sub(r"\(\s*\)", "", reply)  # brackets left empty
 

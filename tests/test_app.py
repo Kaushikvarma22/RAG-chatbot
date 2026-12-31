@@ -171,6 +171,8 @@ def test_brackets_that_are_not_citations_stay(client, fake_llm):
     fake_llm.reply = "The handbook lists the code as [2027]. [1]"
     document_id = upload(client, "lease.txt", LEASE).json()["id"]
     assert ask(client, document_id, "What is the code?")["answer"] == "The handbook lists the code as [2027]."
+    fake_llm.reply = "The code is 42【1】."
+    assert ask(client, document_id, "What code is listed?")["answer"] == "The code is 42."
 
 
 def test_facts_win_over_a_not_found_sentence(client, fake_llm):
