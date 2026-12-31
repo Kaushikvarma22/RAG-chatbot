@@ -132,7 +132,7 @@ function drawSidebar() {
 
 // ---------- Chat area ----------
 
-async function openChat(id) {
+async function openChat(id, history) {
   if (stopper) {
     $("status").textContent = "Wait for the answer, or press ■ to stop it.";
     return;
@@ -144,7 +144,7 @@ async function openChat(id) {
   drawSidebar();
   drawHeader();
 
-  const history = await api("/chats/" + id + "/messages");
+  history = await (history || api("/chats/" + id + "/messages"));
   if (id !== current) return;  // another chat was opened meanwhile
   messages.replaceChildren();
   if (!history.length) return showWelcome();
@@ -573,7 +573,8 @@ function showAuth(show) {
 
 function startApp() {
   showAuth(false);
-  return loadDocuments().then(() => openChat(current));
+  const history = api("/chats/" + current + "/messages");
+  return loadDocuments().then(() => openChat(current, history));
 }
 
 $("auth-switch").onclick = () => {
@@ -618,20 +619,17 @@ $("logout-confirm").onclick = async () => {
   }
 };
 
-api("/health")
-  .then(async (info) => {
+Promise.all([api("/health"), api("/me").catch(() => null)])
+  .then(async ([info, me]) => {
     demo = info.demo;
     if (!demo) return startApp();
     document.querySelector("#sidebar .section").hidden = true;
     $("upload-label").textContent = "＋ Upload your own documents";
     $("note").textContent = "Your documents are saved to your account. Files are processed by Groq, so do not upload private ones.";
     $("who").hidden = $("logout").hidden = false;
-    try {
-      $("who").textContent = (await api("/me")).username;
-      await startApp();
-    } catch {
-      showAuth(true);  // not logged in yet
-    }
+    if (!me) return showAuth(true);  // not logged in yet
+    $("who").textContent = me.username;
+    await startApp();
   })
   .catch((error) => {
     document.body.classList.remove("checking");

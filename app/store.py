@@ -21,6 +21,7 @@ _lock = threading.Lock()
 _pg = None
 # Recent logins, so the same browser is not checked in the database on every click.
 _known = {}
+_chats = {}
 CACHE_SECONDS = 120
 
 
@@ -79,6 +80,7 @@ def run(db, sql, values=()):
 
 def setup():
     _known.clear()
+    _chats.clear()
     blob = "BYTEA" if postgres() else "BLOB"
     serial = "SERIAL PRIMARY KEY" if postgres() else "INTEGER PRIMARY KEY"
     with connect() as db:
@@ -188,10 +190,18 @@ def all_documents():
 
 # ---------- Chats ----------
 
+def _copy_messages(messages):
+    return [{"role": item["role"], "text": item["text"], "sources": list(item["sources"])} for item in messages]
+
+
 def get_messages(chat_id):
+    if chat_id in _chats:
+        return _copy_messages(_chats[chat_id])
     with connect() as db:
         rows = run(db, "SELECT role, text, sources FROM messages WHERE chat_id = ? ORDER BY id", (chat_id,)).fetchall()
-    return [{"role": role, "text": text, "sources": json.loads(sources)} for role, text, sources in rows]
+    messages = [{"role": role, "text": text, "sources": json.loads(sources)} for role, text, sources in rows]
+    _chats[chat_id] = messages
+    return _copy_messages(messages)
 
 
 def add_exchange(chat_id, question, answer, sources):
@@ -200,8 +210,14 @@ def add_exchange(chat_id, question, answer, sources):
             (chat_id, "user", question, "[]"))
         run(db, "INSERT INTO messages (chat_id, role, text, sources) VALUES (?, ?, ?, ?)",
             (chat_id, "bot", answer, json.dumps(sources)))
+    if chat_id in _chats:
+        _chats[chat_id].extend([
+            {"role": "user", "text": question, "sources": []},
+            {"role": "bot", "text": answer, "sources": list(sources)},
+        ])
 
 
 def clear_chat(chat_id):
+    _chats.pop(chat_id, None)
     with connect() as db:
         run(db, "DELETE FROM messages WHERE chat_id = ?", (chat_id,))
