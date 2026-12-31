@@ -8,9 +8,12 @@ from app import config, documents, search
 
 SAMPLES_DIR = config.PROJECT_DIR / "samples"
 
-# Limits for everyone together, to protect the free server and model quota.
-LIMITS = {"question": (10, 200), "upload": (5, 50)}  # (per minute, per day)
-recent = {kind: deque() for kind in LIMITS}  # times of the last 24 hours
+# Limits per visitor, so one visitor cannot use up everyone's share,
+# and higher limits for everyone together, to protect the free quota.
+LIMITS = {"question": (10, 60), "upload": (5, 20)}   # (per minute, per day)
+TOTAL = {"question": (30, 400), "upload": (15, 150)}
+recent = {kind: {} for kind in LIMITS}  # visitor -> times in the last 24 hours
+totals = {kind: deque() for kind in LIMITS}
 KEEP_SECONDS = 2 * 3600  # visitor uploads are removed after this
 MAX_UPLOADS = 20         # kept at once, for all visitors together
 
@@ -41,17 +44,37 @@ def kind_of(method, path):
     return None
 
 
-def over_limit(kind):
-    """Counts this request. Returns True if there were too many."""
-    per_minute, per_day = LIMITS[kind]
-    times = recent[kind]
-    now = time.time()
+def forget_old(times, now):
     while times and now - times[0] > 24 * 3600:
         times.popleft()
-    if len(times) >= per_day or sum(now - t < 60 for t in times) >= per_minute:
-        return True
-    times.append(now)
-    return False
+
+
+def too_many(times, limits, now):
+    per_minute, per_day = limits
+    return len(times) >= per_day or sum(now - t < 60 for t in times) >= per_minute
+
+
+def over_limit(kind, visitor):
+    """True if this visitor, or everyone together, has sent too many requests."""
+    now = time.time()
+    for other in [v for v, t in recent[kind].items() if not t or now - t[-1] > 24 * 3600]:
+        del recent[kind][other]  # visitors who left
+    mine = recent[kind].setdefault(visitor, deque())
+    forget_old(mine, now)
+    forget_old(totals[kind], now)
+    return too_many(mine, LIMITS[kind], now) or too_many(totals[kind], TOTAL[kind], now)
+
+
+def record(kind, visitor):
+    """Counts one finished request. Rejected requests are not counted."""
+    recent[kind].setdefault(visitor, deque()).append(time.time())
+    totals[kind].append(time.time())
+
+
+def clear_limits():
+    for kind in LIMITS:
+        recent[kind].clear()
+        totals[kind].clear()
 
 
 def visitor_id(cookie):

@@ -48,11 +48,14 @@ async def run_demo(request, call_next):
     """The rules for visitors of the public demo."""
     method, path = request.method, request.url.path
     kind = demo.kind_of(method, path)
-    if kind and demo.over_limit(kind):
+    visitor = request.state.visitor = demo.visitor_id(request.cookies.get("visitor"))
+    if kind and demo.over_limit(kind, visitor):
         return JSONResponse(
             {"detail": "The demo is busy. Please try again in a minute or later."}, status_code=429)
-    request.state.visitor = demo.visitor_id(request.cookies.get("visitor"))
     response = await call_next(request)
+    # Only requests the app accepted count towards the limit.
+    if kind and response.status_code < 400:
+        demo.record(kind, visitor)
     response.set_cookie("visitor", request.state.visitor, max_age=86400, httponly=True, samesite="lax")
     return response
 

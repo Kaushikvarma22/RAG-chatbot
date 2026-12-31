@@ -36,8 +36,10 @@ CITATIONS = re.compile(rf"[ \t]*\(?{_NUMBER}(?:\s*(?:,|and|&)?\s*{_NUMBER})*\)?"
 # The small model sometimes ends with its own remark despite the rules; remove it.
 OWN_NOTE = re.compile(r"\n+[ \t*_(]*Note\b[^\n]*\b(excerpts?|document|resume|future)\b[^\n]*$", re.I)
 
-# Words that show a question depends on the one before it.
-FOLLOW_UP = re.compile(r"\b(it|its|that|those|these|this one|them|they|above|previous|more|else|also)\b", re.I)
+# A follow-up is short, starts with a linking word, or points back to the chat.
+FOLLOW_UP = re.compile(
+    r"^(and|also|what about|how about)\b"
+    r"|\b(it|its|that|those|these|them|they|above|previous|more|else)\b[\s?.!]*$", re.I)
 SUMMARY = re.compile(r"summar|overview|key points|what('s| is) (this|it|the document) about", re.I)
 
 
@@ -57,14 +59,44 @@ def spread(chunks, limit=FULL_LIMIT):
     return [chunks[round(number * step)] for number in range(limit)]
 
 
+def is_follow_up(question, previous):
+    words = question.split()
+    return previous is not None and (len(words) <= 3 or bool(FOLLOW_UP.search(question.strip())))
+
+
+def remove_citations(reply, count):
+    """Removes source numbers such as [2], but keeps other brackets like [2027]."""
+    def citation(match):
+        numbers = [int(n) for n in re.findall(r"\d+", match.group())]
+        kept = [n for n in numbers if not 1 <= n <= count]
+        if not kept:
+            return ""
+        # A mixed group such as "[1, 2027]": keep only the numbers that are not citations.
+        return match.group() if len(kept) == len(numbers) else "[" + ", ".join(map(str, kept)) + "]"
+
+    reply = re.sub(r"【(\d+)†[^】]*】", lambda m: "" if int(m.group(1)) <= count else m.group(), reply)
+    reply = CITATIONS.sub(citation, reply)
+    return re.sub(r"\(\s*\)", "", reply)  # brackets left empty
+
+
+def drop_contradiction(reply):
+    """If the reply gives facts, a leftover "nothing found" sentence is removed."""
+    phrase = NOT_FOUND.rstrip(".").lower()
+    if phrase not in reply.lower() or len(reply) < 150:
+        return reply
+    kept = [s for s in re.split(r"(?<=[.!?])\s+", reply) if phrase not in s.lower()]
+    return " ".join(kept).strip() or reply
+
+
 def stream_answer(question, document_ids, previous=None):
     """Yields {"type": "token"} pieces, then one {"type": "done"} with the full answer.
 
     "previous" is the last (question, answer) of this chat, if there is one.
     """
-    follow_up = previous is not None and (FOLLOW_UP.search(question) or len(question.split()) <= 3)
+    follow_up = is_follow_up(question, previous)
     # A follow-up like "explain it more" only makes sense with the earlier chat.
-    key = json.dumps([config.LLM_PROVIDER, config.GROQ_MODEL, config.OLLAMA_MODEL,
+    # The date is part of the key, because answers can depend on today's date.
+    key = json.dumps([config.LLM_PROVIDER, config.GROQ_MODEL, config.OLLAMA_MODEL, date.today().isoformat(),
                       sorted(document_ids), " ".join(question.lower().split())])
     if not follow_up:
         cached = history.get_cached(key)
@@ -109,7 +141,7 @@ def stream_answer(question, document_ids, previous=None):
             cited = {int(number) for number in re.findall(r"\[(\d+)\]|【(\d+)†", reply) for number in number if number}
             used = [c for number, c in enumerate(chunks, start=1) if number in cited] or chunks
             sources = [{"name": c["name"], "page": c["page"], "text": c["text"]} for c in used]
-            answer = OWN_NOTE.sub("", CITATIONS.sub("", re.sub(r"【[^】]*】", "", reply)).strip())
+            answer = OWN_NOTE.sub("", remove_citations(drop_contradiction(reply), len(chunks)).strip())
             # Drop a "Sources:" label left with nothing after it.
             answer = re.sub(r"\n\W*(sources?|citations?|cited)\W*$", "", answer.strip(), flags=re.I).strip()
 
