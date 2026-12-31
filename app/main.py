@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Str
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import answer, arxiv, config, demo, documents, history, llm, search
+from app import answer, arxiv, config, demo, documents, history, llm, search, store
 
 STATIC_DIR = config.PROJECT_DIR / "app" / "static"
 
@@ -24,7 +24,9 @@ def warm_up():
 @asynccontextmanager
 async def lifespan(app):
     if config.DEMO_MODE:
+        store.setup()
         demo.load_samples()
+        demo.restore_accounts()
     # Load the models in the background while the app starts.
     threading.Thread(target=warm_up, daemon=True).start()
     yield
@@ -44,11 +46,19 @@ def password_ok(header):
     return kind.lower() == "basic" and secrets.compare_digest(password, config.APP_PASSWORD.encode())
 
 
+OPEN_PATHS = {"/", "/health", "/login", "/signup"}  # usable before logging in
+
+
 async def run_demo(request, call_next):
     """The rules for visitors of the public demo."""
     method, path = request.method, request.url.path
+    user = store.session_user(request.cookies.get("session"))
+    if not user and path not in OPEN_PATHS and not path.startswith("/static/"):
+        return JSONResponse({"detail": "Please log in."}, status_code=401)
+    request.state.user = user
     kind = demo.kind_of(method, path)
-    visitor = request.state.visitor = demo.visitor_id(request.cookies.get("visitor"))
+    # Limits count per account; before login, per browser.
+    visitor = request.state.visitor = user[0] if user else demo.visitor_id(request.cookies.get("visitor"))
     if kind and demo.over_limit(kind, visitor):
         return JSONResponse(
             {"detail": "The demo is busy. Please try again in a minute or later."}, status_code=429)
@@ -104,6 +114,54 @@ def health():
     return {"status": "ok", "llm_provider": config.LLM_PROVIDER, "model": model, "demo": config.DEMO_MODE}
 
 
+# ---------- Accounts (public demo) ----------
+
+class Credentials(BaseModel):
+    username: str = Field(max_length=30)
+    password: str = Field(max_length=200)
+
+
+def signed_in(user_id, username):
+    response = JSONResponse({"username": username})
+    response.set_cookie("session", store.start_session(user_id), max_age=store.SESSION_DAYS * 86400,
+                        httponly=True, secure=config.ON_SERVER, samesite="lax")
+    return response
+
+
+@app.post("/signup")
+def signup(body: Credentials):
+    try:
+        user_id = store.create_user(body.username.strip(), body.password)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    if user_id is None:
+        raise HTTPException(status_code=409, detail="That username is taken. Try another.")
+    return signed_in(user_id, body.username.strip().lower())
+
+
+@app.post("/login")
+def login(body: Credentials):
+    user_id = store.check_login(body.username.strip(), body.password)
+    if user_id is None:
+        raise HTTPException(status_code=401, detail="Wrong username or password.")
+    return signed_in(user_id, body.username.strip().lower())
+
+
+@app.post("/logout")
+def logout(request: Request):
+    store.end_session(request.cookies.get("session"))
+    response = JSONResponse({"ok": True})
+    response.delete_cookie("session")
+    return response
+
+
+@app.get("/me")
+def me(request: Request):
+    if not config.DEMO_MODE:
+        return {"username": None}
+    return {"username": request.state.user[1]}
+
+
 # "post" means the visitor is sending something to the app, here a file.
 @app.post("/upload")
 def upload(file: UploadFile, request: Request):
@@ -114,18 +172,20 @@ def upload(file: UploadFile, request: Request):
 
 def owner_of(request):
     """In the demo, uploads belong to the visitor. Otherwise nobody owns them."""
-    return request.state.visitor if config.DEMO_MODE else None
+    return request.state.user[0] if config.DEMO_MODE else None
 
 
 def save_document(filename, data, request):
-    if config.DEMO_MODE:
-        demo.remove_old_uploads()
+    if config.DEMO_MODE and store.count_documents() >= demo.MAX_SAVED:
+        raise HTTPException(status_code=503, detail="The demo storage is full. Please try later.")
     try:
         result = documents.add_document(filename, data, owner_of(request))
     except ValueError as error:
         # 400 means "there is a problem with what you sent".
         raise HTTPException(status_code=400, detail=str(error))
     search.index_document(result["id"])
+    if config.DEMO_MODE and not result["duplicate"]:
+        store.save_document(documents.get_document(result["id"]), data)
     history.clear_cache()  # saved answers may be out of date now
     return result
 
@@ -164,7 +224,7 @@ def find(request: Request, question: str = Query(min_length=1), document_ids: li
 
 def can_see(record, request):
     """Sample files are for everyone; an upload only for the visitor who made it."""
-    return not config.DEMO_MODE or record.get("owner") in (None, request.state.visitor)
+    return not config.DEMO_MODE or record.get("owner") in (None, request.state.user[0])
 
 
 def check_documents(document_ids, request):
@@ -247,6 +307,8 @@ def remove_document(document_id: str, request: Request):
         raise HTTPException(status_code=403, detail="Sample documents cannot be deleted.")
     documents.delete_document(document_id)
     search.remove_document(document_id)
+    if config.DEMO_MODE:
+        store.delete_document(document_id)
     history.clear_chat(history_key(request, document_id))
     history.clear_cache()
     return {"deleted": document_id}
@@ -254,7 +316,7 @@ def remove_document(document_id: str, request: Request):
 
 def history_key(request, chat_id):
     """In the demo, every visitor gets private chats."""
-    return f"{request.state.visitor}:{chat_id}" if config.DEMO_MODE else chat_id
+    return f"{request.state.user[0]}:{chat_id}" if config.DEMO_MODE else chat_id
 
 
 # Each document has its own chat, named by its id. "all" is the shared chat.

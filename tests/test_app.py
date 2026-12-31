@@ -124,7 +124,11 @@ def test_public_demo(client, monkeypatch):
     monkeypatch.setattr(config, "APP_PASSWORD", "secret")
     demo.clear_limits()
     demo.load_samples()
-    sample = client.get("/documents").json()[0]["id"]  # no password needed
+    assert client.get("/documents").status_code == 401  # log in first
+    assert client.post("/signup", json={"username": "asha", "password": "short"}).status_code == 400
+    assert client.post("/signup", json={"username": "asha", "password": "library123"}).status_code == 200
+    assert client.post("/signup", json={"username": "ASHA", "password": "library123"}).status_code == 409
+    sample = client.get("/documents").json()[0]["id"]
 
     # A visitor can upload, and sees that file next to the samples.
     mine = client.post("/upload", files={"file": ("a.txt", b"The code is 42.")}).json()["id"]
@@ -133,8 +137,17 @@ def test_public_demo(client, monkeypatch):
     client.post(f"/chats/{mine}/ask", json={"question": "code?"})
     assert len(client.get(f"/chats/{mine}/messages").json()) == 2
 
-    # Another browser cannot see, read, ask about or delete it.
+    # Logging in again brings back the same documents and chat.
+    client.post("/logout")
+    assert client.get("/documents").status_code == 401
+    assert client.post("/login", json={"username": "asha", "password": "wrong-password"}).status_code == 401
+    assert client.post("/login", json={"username": "asha", "password": "library123"}).status_code == 200
+    assert len(client.get("/documents").json()) == 4
+    assert len(client.get(f"/chats/{mine}/messages").json()) == 2
+
+    # Another account cannot see, read, ask about or delete it.
     client.cookies.clear()
+    client.post("/signup", json={"username": "ravi", "password": "library123"})
     assert len(client.get("/documents").json()) == 3
     assert client.get(f"/documents/{mine}/chunks").status_code == 404
     assert client.get(f"/chats/{mine}/messages").status_code == 404
@@ -149,6 +162,7 @@ def test_public_demo(client, monkeypatch):
         assert client.post("/ask", json={"question": f"fee {n}?", "document_ids": [sample]}).status_code == 200
     assert client.post("/ask", json={"question": "fee?", "document_ids": [sample]}).status_code == 429
     client.cookies.clear()
+    client.post("/login", json={"username": "asha", "password": "library123"})
     assert client.post("/ask", json={"question": "fee?", "document_ids": [sample]}).status_code == 200
     demo.clear_limits()
 
@@ -204,4 +218,20 @@ def test_saved_answers_expire_when_the_date_changes(client, fake_llm, monkeypatc
 
     monkeypatch.setattr(answer, "date", Tomorrow)
     assert not ask(client, document_id, "How much is the rent?")["cached"]
+
+
+def test_accounts_survive_a_restart(client, monkeypatch):
+    monkeypatch.setattr(config, "DEMO_MODE", True)
+    client.post("/signup", json={"username": "asha", "password": "library123"})
+    mine = client.post("/upload", files={"file": ("a.txt", b"The code is 42.")}).json()["id"]
+
+    # A restart empties the server's disk; the database keeps the documents.
+    for path in documents.DATA_DIR.glob("*"):
+        if path.is_file():
+            path.unlink()
+    documents.file_path(mine, "a.txt").unlink()
+    demo.restore_accounts()
+    assert [d["name"] for d in client.get("/documents").json()] == ["a.txt"]
+    assert client.get(f"/documents/{mine}/file").status_code == 404  # text files are shown as text
+    assert client.get(f"/documents/{mine}/content").json()["pages"] == ["The code is 42."]
 

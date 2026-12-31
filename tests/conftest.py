@@ -2,7 +2,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app import documents, history, llm, search
+from app import config, documents, history, llm, search, store
 from app.main import app
 
 
@@ -31,6 +31,8 @@ def client(tmp_path, monkeypatch, fake_llm):
     monkeypatch.setattr(documents, "DATA_DIR", tmp_path / "documents")
     monkeypatch.setattr(search, "CHROMA_DIR", tmp_path / "chroma")
     monkeypatch.setattr(history, "DB_PATH", tmp_path / "history.db")
+    monkeypatch.setattr(config, "STORE_PATH", tmp_path / "store.db")
+    store.setup()
     search.get_collection.cache_clear()
     yield TestClient(app)
     search.get_collection.cache_clear()

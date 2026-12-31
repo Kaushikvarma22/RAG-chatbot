@@ -1,6 +1,6 @@
 # DocChat: a RAG chatbot for your documents
 
-**[Try the live demo](https://rag-chatbot-knve.onrender.com)**: use the sample documents or upload your own, no sign-in needed. The free server may take about a minute to wake up.
+**[Try the live demo](https://rag-chatbot-knve.onrender.com)**: create a free account, then use the sample documents or upload your own. The free server may take about a minute to wake up.
 
 Ask questions about PDFs, Word files, images and research papers, and get answers **only from those
 files**, using only what they contain. If the answer is not there, it says so.
@@ -16,7 +16,7 @@ files**, using only what they contain. If the answer is not there, it says so.
 - **Many inputs:** PDF, DOCX, TXT, Markdown, images and scanned PDFs (OCR), and arXiv papers
 - **Chat experience:** a saved chat per document, follow-up questions, streaming replies, light and dark themes
 - **Local or cloud model:** Ollama keeps data on your computer; Groq is used for deployment
-- **Engineering:** automated tests, a repeatable accuracy check, password protection, Docker
+- **Engineering:** automated tests, a repeatable accuracy check, user accounts, Docker
 
 ## Screenshots
 
@@ -122,25 +122,27 @@ the real model and downloads the paper from arXiv.
 ## Deployment
 
 `Dockerfile` and `render.yaml` are included. In Render choose **New → Blueprint**, pick the
-repository and enter `GROQ_API_KEY` and `APP_PASSWORD`. With `DEMO_MODE=true` (set in `render.yaml`) the site is a public demo: no password, sample
-documents, uploads and chats visible only to the browser that made them, uploads removed after
-about two hours, and shared request limits. Online, images and scanned pages are read by a Groq
-vision model, because the free server is too small to run OCR.
+repository and enter `GROQ_API_KEY` and `DATABASE_URL`. With `DEMO_MODE=true` (set in `render.yaml`) the site asks visitors to sign up or
+log in. Each account keeps its own uploaded documents and chats, sample documents are shared,
+and requests are rate limited. Online, images and scanned pages are read by a Groq vision
+model, because the free server is too small to run OCR.
 
-On the free plan the app sleeps when idle, and uploaded files and chats are
-lost on restart.
+Accounts, documents and chats are kept in the Postgres database in `DATABASE_URL`, so they
+survive the free server sleeping or restarting. Passwords are stored only as salted
+PBKDF2 hashes. Without `DATABASE_URL`, a local SQLite file is used instead.
 
 ## Project structure
 
 ```
 app/
-  main.py        API endpoints and password check
+  main.py        API endpoints, login and access checks
   documents.py   File reading and chunking
   ocr.py         Text from images and scans
   search.py      Embeddings, ChromaDB, hybrid search
   answer.py      RAG logic, prompts, citations
   llm.py         Ollama and Groq clients
   history.py     Chats and saved answers (SQLite)
+  store.py       Accounts, saved documents and chats (Postgres or SQLite)
   arxiv.py       Paper search and download
   static/        Web interface
 tests/           Automated tests
@@ -153,4 +155,4 @@ docs/            Screenshots
 - OCR reads text in pictures; it does not describe photos, and handwriting may be misread.
 - Long documents are answered from the most relevant parts, so points can be missed.
 - A small model can make mistakes: check important answers against the document.
-- One shared password, no user accounts. Next: per-user logins, permanent storage and a re-ranking step.
+- No password reset or email verification yet. Next: a re-ranking step.

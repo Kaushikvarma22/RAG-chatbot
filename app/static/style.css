@@ -258,3 +258,20 @@ dialog::backdrop { background: #0007; }
 .excerpt p + p { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 #drop-screen .ic { width: 56px; height: 56px; }
 #open-doc .ic, #open-arxiv .ic { margin-right: 4px; }
+
+/* Log in and sign up (public demo) */
+body.locked > :not(#auth) { display: none; }
+#auth { display: none; }
+body.locked #auth { display: grid; place-items: center; width: 100%; padding: 20px; }
+.auth-card { width: min(380px, 100%); display: flex; flex-direction: column; gap: 12px; padding: 28px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 4px 4px 0 var(--line); }
+.auth-card h1 { margin: 8px 0 0; font: 600 26px Fraunces, Georgia, serif; }
+.auth-card p { margin: 0; color: var(--muted); }
+.auth-card label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.auth-card input { padding: 9px 12px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.auth-card input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+#auth-error { color: var(--danger); font-size: 13px; }
+#auth-error:empty { display: none; }
+#auth-submit { padding: 10px; border: 0; border-radius: 8px; color: #fff; background: var(--accent); font-weight: 700; }
+#auth-switch { border: 0; background: none; color: var(--accent); text-decoration: underline; }
+.auth-card small { color: var(--muted); font-size: 12px; }
+#who { font-weight: 600; color: var(--muted); }

@@ -3,7 +3,7 @@ import json
 import sqlite3
 from contextlib import contextmanager
 
-from app import config
+from app import config, store
 
 DB_PATH = config.PROJECT_DIR / "data" / "history.db"
 
@@ -25,6 +25,8 @@ def connect():
 
 
 def get_messages(chat_id):
+    if config.DEMO_MODE:  # online, chats are kept in the account database
+        return store.get_messages(chat_id)
     with connect() as db:
         rows = db.execute(
             "SELECT role, text, sources FROM messages WHERE chat_id = ? ORDER BY id", (chat_id,)
@@ -34,6 +36,8 @@ def get_messages(chat_id):
 
 def add_exchange(chat_id, question, answer, sources):
     """Saves one question and its answer."""
+    if config.DEMO_MODE:
+        return store.add_exchange(chat_id, question, answer, sources)
     with connect() as db:
         db.executemany(
             "INSERT INTO messages (chat_id, role, text, sources) VALUES (?, ?, ?, ?)",
@@ -42,6 +46,8 @@ def add_exchange(chat_id, question, answer, sources):
 
 
 def clear_chat(chat_id):
+    if config.DEMO_MODE:
+        return store.clear_chat(chat_id)
     with connect() as db:
         db.execute("DELETE FROM messages WHERE chat_id = ?", (chat_id,))
 

@@ -561,14 +561,67 @@ for (const dot of $("colors").children) dot.onclick = () => setColor(dot.dataset
 setColor(localStorage.getItem("color") || "violet");
 
 document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";
+// ---------- Accounts (public demo) ----------
+
+let signingUp = false;
+
+function showAuth(show) {
+  document.body.classList.toggle("locked", show);
+  if (show) $("auth-user").focus();
+}
+
+function startApp() {
+  showAuth(false);
+  return loadDocuments().then(() => openChat(current));
+}
+
+$("auth-switch").onclick = () => {
+  signingUp = !signingUp;
+  $("auth-title").textContent = signingUp ? "Create your account" : "Welcome back";
+  $("auth-text").textContent = signingUp ? "Your documents will be saved to it." : "Log in to see your documents.";
+  $("auth-submit").textContent = signingUp ? "Sign up" : "Log in";
+  $("auth-switch").textContent = signingUp ? "Already have an account? Log in" : "New here? Create an account";
+  $("auth-pass").autocomplete = signingUp ? "new-password" : "current-password";
+  $("auth-error").textContent = "";
+};
+
+$("auth-form").onsubmit = async (event) => {
+  event.preventDefault();
+  $("auth-error").textContent = "";
+  $("auth-submit").disabled = true;
+  try {
+    const me = await api(signingUp ? "/signup" : "/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: $("auth-user").value.trim(), password: $("auth-pass").value }),
+    });
+    $("auth-pass").value = "";
+    $("who").textContent = me.username;
+    await startApp();
+  } catch (error) {
+    $("auth-error").textContent = error.message;
+  }
+  $("auth-submit").disabled = false;
+};
+
+$("logout").onclick = async () => {
+  await api("/logout", { method: "POST" });
+  location.reload();
+};
+
 api("/health")
-  .then((info) => {
+  .then(async (info) => {
     demo = info.demo;
-    if (!demo) return;
+    if (!demo) return startApp();
     document.querySelector("#sidebar .section").hidden = true;
     $("upload-label").textContent = "＋ Upload your own documents";
-    $("note").textContent = "Public demo: try the samples or add your own. Files are processed by Groq, so do not upload private ones.";
+    $("note").textContent = "Your documents are saved to your account. Files are processed by Groq, so do not upload private ones.";
+    $("who").hidden = $("logout").hidden = false;
+    try {
+      $("who").textContent = (await api("/me")).username;
+      await startApp();
+    } catch {
+      showAuth(true);  // not logged in yet
+    }
   })
-  .then(loadDocuments)
-  .then(() => openChat(current))
   .catch((error) => ($("status").textContent = error.message));

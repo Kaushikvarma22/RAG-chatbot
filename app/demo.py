@@ -1,21 +1,23 @@
 """Public demo mode: no password, private uploads for each visitor, limited requests."""
+import json
 import re
 import secrets
 import time
 from collections import deque
 
-from app import config, documents, search
+from app import config, documents, search, store
 
 SAMPLES_DIR = config.PROJECT_DIR / "samples"
 
 # Limits per visitor, so one visitor cannot use up everyone's share,
 # and higher limits for everyone together, to protect the free quota.
-LIMITS = {"question": (10, 60), "upload": (5, 20)}   # (per minute, per day)
-TOTAL = {"question": (30, 400), "upload": (15, 150)}
+LIMITS = {"question": (10, 60), "upload": (5, 20), "login": (10, 100)}   # (per minute, per day)
+TOTAL = {"question": (30, 400), "upload": (15, 150), "login": (60, 2000)}
 recent = {kind: {} for kind in LIMITS}  # visitor -> times in the last 24 hours
 totals = {kind: deque() for kind in LIMITS}
 KEEP_SECONDS = 2 * 3600  # visitor uploads are removed after this
 MAX_UPLOADS = 20         # kept at once, for all visitors together
+MAX_SAVED = 300          # documents kept for all accounts together
 
 
 def load_samples():
@@ -41,6 +43,8 @@ def kind_of(method, path):
         return "question"
     if (method == "POST" and path in ("/upload", "/arxiv/add")) or path == "/arxiv":
         return "upload"
+    if method == "POST" and path in ("/login", "/signup"):
+        return "login"  # slows down password guessing
     return None
 
 
@@ -82,3 +86,14 @@ def visitor_id(cookie):
     if cookie and re.fullmatch(r"[0-9a-f]{32}", cookie):
         return cookie
     return secrets.token_hex(16)
+
+
+def restore_accounts():
+    """After a restart, puts every account's saved documents back and indexes them."""
+    for record, data in store.all_documents():
+        documents.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        original = documents.file_path(record["id"], record["name"])
+        original.parent.mkdir(exist_ok=True)
+        original.write_bytes(data)
+        (documents.DATA_DIR / f"{record['id']}.json").write_text(json.dumps(record), encoding="utf-8")
+        search.index_document(record["id"])
