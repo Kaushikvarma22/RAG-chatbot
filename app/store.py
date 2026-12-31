@@ -8,6 +8,7 @@ import json
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager
 
@@ -15,25 +16,60 @@ from app import config
 
 SESSION_DAYS = 30
 USERNAME = re.compile(r"[A-Za-z0-9_]{3,30}")
+# One open Postgres connection, reused. Opening a new one on every request was slow.
+_lock = threading.Lock()
+_pg = None
+# Recent logins, so the same browser is not checked in the database on every click.
+_known = {}
+CACHE_SECONDS = 120
 
 
 def postgres():
     return bool(config.DATABASE_URL)
 
 
+def _postgres():
+    """Returns the shared Postgres connection, opening it only when needed."""
+    global _pg
+    import psycopg
+    if _pg is None or _pg.closed:
+        _pg = psycopg.connect(config.DATABASE_URL, connect_timeout=10)
+    return _pg
+
+
+def _drop_postgres():
+    global _pg
+    if _pg is not None:
+        try:
+            _pg.close()
+        except Exception:
+            pass
+        _pg = None
+
+
 @contextmanager
 def connect():
     if postgres():
-        import psycopg
-        db = psycopg.connect(config.DATABASE_URL)
+        with _lock:
+            db = _postgres()
+            try:
+                yield db
+                db.commit()
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                _drop_postgres()
+                raise
     else:
         config.STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
         db = sqlite3.connect(config.STORE_PATH)
-    try:
-        yield db
-        db.commit()
-    finally:
-        db.close()
+        try:
+            yield db
+            db.commit()
+        finally:
+            db.close()
 
 
 def run(db, sql, values=()):
@@ -42,6 +78,7 @@ def run(db, sql, values=()):
 
 
 def setup():
+    _known.clear()
     blob = "BYTEA" if postgres() else "BLOB"
     serial = "SERIAL PRIMARY KEY" if postgres() else "INTEGER PRIMARY KEY"
     with connect() as db:
@@ -102,14 +139,23 @@ def session_user(token):
     """Returns (user id, username) for a valid session cookie, else None."""
     if not token or not re.fullmatch(r"[0-9a-f]{64}", token):
         return None
+    cached = _known.get(token)
+    if cached and cached[0] > time.time():
+        return cached[1]
     with connect() as db:
         row = run(db, "SELECT users.id, users.username FROM sessions JOIN users ON users.id = sessions.user_id "
                       "WHERE token = ? AND expires > ?", (token, time.time())).fetchone()
-    return tuple(row) if row else None
+    if not row:
+        _known.pop(token, None)
+        return None
+    user = tuple(row)
+    _known[token] = (time.time() + CACHE_SECONDS, user)
+    return user
 
 
 def end_session(token):
     if token:
+        _known.pop(token, None)
         with connect() as db:
             run(db, "DELETE FROM sessions WHERE token = ?", (token,))
 

@@ -1,4 +1,5 @@
 """The backend. Every address (endpoint) of the app starts here."""
+import asyncio
 import base64
 import json
 import secrets
@@ -52,7 +53,9 @@ OPEN_PATHS = {"/", "/health", "/login", "/signup"}  # usable before logging in
 async def run_demo(request, call_next):
     """The rules for visitors of the public demo."""
     method, path = request.method, request.url.path
-    user = store.session_user(request.cookies.get("session"))
+    # The page, its files, and login do not need a database lookup.
+    needs_user = path not in OPEN_PATHS and not path.startswith("/static/")
+    user = await asyncio.to_thread(store.session_user, request.cookies.get("session")) if needs_user else None
     if not user and path not in OPEN_PATHS and not path.startswith("/static/"):
         return JSONResponse({"detail": "Please log in."}, status_code=401)
     request.state.user = user

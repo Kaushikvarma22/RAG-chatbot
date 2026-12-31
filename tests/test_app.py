@@ -8,7 +8,7 @@ import json
 
 from PIL import Image, ImageDraw, ImageFont
 
-from app import answer, config, documents
+from app import answer, config, documents, store
 
 LEASE = b"The monthly rent is 15000 rupees. The tenant must give two months notice. Pets are not allowed."
 
@@ -165,6 +165,25 @@ def test_public_demo(client, monkeypatch):
     client.post("/login", json={"username": "asha", "password": "library123"})
     assert client.post("/ask", json={"question": "fee?", "document_ids": [sample]}).status_code == 200
     demo.clear_limits()
+
+
+def test_static_files_skip_the_session_lookup(client, monkeypatch):
+    monkeypatch.setattr(config, "DEMO_MODE", True)
+    demo.clear_limits()
+    assert client.post("/signup", json={"username": "asha", "password": "library123"}).status_code == 200
+    calls = []
+    real = store.session_user
+
+    def counted(token):
+        calls.append(token)
+        return real(token)
+
+    monkeypatch.setattr(store, "session_user", counted)
+    assert client.get("/static/app.js").status_code == 200
+    assert client.get("/").status_code == 200
+    assert calls == []
+    assert client.get("/documents").status_code == 200
+    assert len(calls) == 1
 
 
 def test_open_document(client):
